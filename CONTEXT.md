@@ -27,11 +27,11 @@ The required, unique identifier of a Student; need not be a legal name.
 _Avoid_: ID, label
 
 **Property**:
-A Provider-defined attribute every Student can have a value for, of type Select (one Option, e.g. Grade, Teacher) or Checkbox (e.g. EL). Properties can be added, renamed and removed; a Student may leave any Property unset. A Property can be shown in Sessions, so each Student's value appears beside their Name wherever Sessions are shown: the Planner, the Printout and the Calendar File.
+A Provider-defined attribute every Student can have a value for, of type Select (one Option, e.g. Grade, Teacher), Multi-select (any number of Options, e.g. Services: Speech, OT) or Checkbox (e.g. EL). A Multi-select with no Options chosen is unset; its Options always read in the Property's Option order. A Property's type is fixed once it's added. Properties can be added, renamed and removed; a Student may leave any Property unset. A Property can be shown in Sessions, so each Student's value appears beside their Name wherever Sessions are shown: the Planner, the Printout and the Calendar File.
 _Avoid_: Tag, field, attribute, boolean, text
 
 **Option**:
-One of the values a Select Property takes (e.g. "4th" for Grade). A Select Property's Options are the values its Students currently use.
+One of the values a Select or Multi-select Property takes (e.g. "4th" for Grade). Its Options are the values its Students currently use; deleting one removes it from every Student and Condition.
 _Avoid_: Tag, choice, badge
 
 ### Schedules
@@ -65,7 +65,7 @@ An Audience that matches every Student on the Caseload, present and future.
 _Avoid_: All students, select all
 
 **Condition**:
-One test on a Student's Property within an Audience: a Select Property "is any of" given Options, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition.
+One test on a Student's Property within an Audience: a Select or Multi-select Property "is any of" given Options (a Multi-select matches if the Student has at least one of them), or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition.
 _Avoid_: Filter, rule, clause
 
 **Template Week**:
