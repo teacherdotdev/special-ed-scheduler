@@ -238,6 +238,38 @@ describe('sessionConflicts with Protected Time', () => {
 		};
 		expect(sessionConflicts(session, data([schoolHours, recess4, speech], [session]))).toEqual([]);
 	});
+
+	it('frees every Student in the Session from Schedules under any one’s Protected Time', () => {
+		// Stacy's Protected Time covers Timmy's Recess for a Session they share.
+		const speech: Schedule = {
+			...recess4,
+			id: 'speech',
+			protected: true,
+			audience: {
+				kind: 'conditions',
+				conditions: [{ propertyId: 'g', op: 'anyOf', values: ['5th'] }]
+			},
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
+		};
+		const group: Session = {
+			id: 'x',
+			startDay: 0,
+			endDay: 0,
+			start: 600,
+			end: 630,
+			title: '',
+			notes: '',
+			studentIds: ['t', 's'],
+			providerIds: []
+		};
+		expect(sessionConflicts(group, data([schoolHours, recess4, speech], [group]))).toEqual([]);
+
+		// Another Session for Timmy at the same time still conflicts.
+		const other: Session = { ...group, id: 'y', title: 'Reading', studentIds: ['t'] };
+		expect(sessionConflicts(group, data([schoolHours, recess4, speech], [group, other]))).toEqual([
+			{ studentId: 't', day: 0, blockers: [{ label: 'Reading', kind: 'session', id: 'y' }] }
+		]);
+	});
 });
 
 describe('stackDays', () => {

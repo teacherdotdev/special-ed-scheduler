@@ -140,10 +140,14 @@ export function blockersFor(
 	data: Pick<AppData, 'schedules' | 'sessions'>,
 	day: Day,
 	range: Interval,
-	options: { excludeSessionId?: string } = {}
+	options: {
+		excludeSessionId?: string;
+		/** Protected Time of others the Student is grouped with, which also overrides their Schedules. */
+		alsoKept?: Interval[];
+	} = {}
 ): Blocker[] {
 	const out: Blocker[] = [];
-	const kept = protectedTime(student, data.schedules, day);
+	const kept = union(protectedTime(student, data.schedules, day), options.alsoKept ?? []);
 	for (const s of schedulesFor(student, data.schedules)) {
 		if (overlaps(takenBySchedule(s, day, kept), [range]))
 			out.push({ label: s.name || 'Untitled schedule', kind: 'schedule', id: s.id });
@@ -162,18 +166,24 @@ export interface Conflict {
 	blockers: Blocker[];
 }
 
-/** A Session conflicts wherever it covers time that isn't one of its Students' Free Time. */
+/**
+ * A Session conflicts wherever it covers time that isn't one of its Students'
+ * Free Time, except that any of its Students' Protected Time frees it from
+ * every Schedule for all of them. Other Sessions still conflict there.
+ */
 export function sessionConflicts(session: Session, data: AppData): Conflict[] {
 	const out: Conflict[] = [];
-	for (const id of session.studentIds) {
-		const student = data.students.find((s) => s.id === id);
-		if (!student) continue;
+	const students = session.studentIds
+		.map((id) => data.students.find((s) => s.id === id))
+		.filter((s) => !!s);
+	for (const student of students) {
 		for (let d = session.startDay; d <= session.endDay; d++) {
 			const day = d as Day;
 			const blockers = blockersFor(student, data, day, [session.start, session.end], {
-				excludeSessionId: session.id
+				excludeSessionId: session.id,
+				alsoKept: groupProtectedTime(students, data.schedules, day)
 			});
-			if (blockers.length > 0) out.push({ studentId: id, day, blockers });
+			if (blockers.length > 0) out.push({ studentId: student.id, day, blockers });
 		}
 	}
 	return out;

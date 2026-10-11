@@ -160,7 +160,9 @@
 			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
 		const byBlocker = new Map<string, string[]>();
 		for (const st of chosen) {
-			for (const b of blockersFor(st, data, day, range)) {
+			for (const b of blockersFor(st, data, day, range, {
+				alsoKept: groupProtectedTime(chosen, data.schedules, day)
+			})) {
 				if (b.kind === 'session') continue;
 				byBlocker.set(b.label, [...(byBlocker.get(b.label) ?? []), st.name]);
 			}
