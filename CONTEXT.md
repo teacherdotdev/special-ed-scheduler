@@ -23,12 +23,12 @@ Every Student in the tool, whichever Providers serve them. Which Providers serve
 _Avoid_: Roster, class, list
 
 **Name**:
-The required, unique identifier of a Student; need not be a legal name.
+The required, unique, free-text identifier of a Student; need not be a legal name. Unlike a Property, it can't be removed or left unset.
 _Avoid_: ID, label
 
 **Property**:
-A Provider-defined attribute every Student can have a value for, of type Select (one Option, e.g. Grade, Teacher), Multi-select (any number of Options, e.g. Services: Speech, OT) or Checkbox (e.g. EL). A Multi-select with no Options chosen is unset; its Options always read in the Property's Option order. A Property's type is fixed once it's added. Properties can be added, renamed and removed; a Student may leave any Property unset. A Property can be shown in Sessions, so each Student's value appears beside their Name wherever Sessions are shown: the Planner, the Printout and the Calendar File.
-_Avoid_: Tag, field, attribute, boolean, text
+A Provider-defined attribute every Student can have a value for, of type Select (one Option, e.g. Grade, Teacher), Multi-select (any number of Options, e.g. Services: Speech, OT), Checkbox (e.g. EL) or Text (any free text, e.g. Room). A Multi-select with no Options chosen is unset; its Options always read in the Property's Option order. A Property's type is fixed once it's added. Properties can be added, renamed and removed; a Student may leave any Property unset. A Property can be shown in Sessions, so each Student's value appears beside their Name wherever Sessions are shown: the Planner, the Printout and the Calendar File.
+_Avoid_: Tag, field, attribute, boolean
 
 **Option**:
 One of the values a Select or Multi-select Property takes (e.g. "4th" for Grade). Its Options are the values its Students currently use; deleting one removes it from every Student and Condition.
@@ -61,7 +61,7 @@ An Audience that matches every Student on the Caseload, present and future.
 _Avoid_: All students, select all
 
 **Condition**:
-One test on a Student's Property within an Audience: a Select or Multi-select Property "is any of" given Options (a Multi-select matches if the Student has at least one of them), or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition.
+One test on a Student's Property within an Audience: a Select or Multi-select Property "is any of" given Options (a Multi-select matches if the Student has at least one of them), a Text Property "is any of" given values its Students have, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition, the same way as Text.
 _Avoid_: Filter, rule, clause
 
 **Template Week**:
@@ -95,6 +95,10 @@ _Avoid_: Layout page, scheduling page
 **Export**:
 A file of some Schedules, a Caseload, or both, sent to a teammate so they needn't re-enter it. Importing one adds to what's there; it never carries Sessions.
 _Avoid_: Share, template
+
+**Spreadsheet**:
+A CSV or Excel file of Students from another program (e.g. a caseload or student information system), imported by matching each of its columns to Name, an existing Property, a new Property, or nothing. Importing one only adds Students whose Name isn't already on the Caseload.
+_Avoid_: CSV import, roster upload, Export
 
 **Printout**:
 The Planner's Sessions on paper (or as a PDF): the week at a glance with each Session's Students in full, then each day's Sessions with their Notes.
