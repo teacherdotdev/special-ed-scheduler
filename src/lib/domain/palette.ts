@@ -17,6 +17,12 @@ export const PALETTE = [
 /** Every Schedule is drawn in this one green for now, darker where more of them overlap. */
 export const SCHEDULE_COLOR = '#30a46c';
 
+/** Protected Time is drawn in this blue, dashed, wherever it appears. */
+export const PROTECTED_COLOR = '#0090ff';
+
+export const scheduleColor = (s: { protected: boolean }) =>
+	s.protected ? PROTECTED_COLOR : SCHEDULE_COLOR;
+
 export function nextColor(used: string[]): string {
 	return PALETTE.find((c) => !used.includes(c)) ?? PALETTE[used.length % PALETTE.length];
 }

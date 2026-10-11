@@ -437,8 +437,8 @@
 		border-color: #30a46c;
 	}
 	.sw.protected {
-		background: white;
-		border: 2px dashed #30a46c;
+		background: color-mix(in srgb, #0090ff 10%, white);
+		border: 2px dashed #0090ff;
 	}
 	.sw.free {
 		background: white;
