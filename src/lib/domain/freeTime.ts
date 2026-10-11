@@ -61,12 +61,28 @@ export function freeTime(
 	return subtract(free, sessions);
 }
 
+/** The time any Student in a group has Protected Time, which the Planner keeps free for all of them. */
+export function groupProtectedTime(
+	students: Student[],
+	schedules: Schedule[],
+	day: Day
+): Interval[] {
+	return union(...students.map((st) => protectedTime(st, schedules, day)));
+}
+
+/**
+ * Time free for every Student in the group, plus any of their Protected Time,
+ * less all of their Sessions. Booking into Protected Time that isn't some
+ * Student's own Free Time still makes a Conflict for that Student.
+ */
 export function commonFreeTime(
 	students: Student[],
 	data: Pick<AppData, 'schedules' | 'sessions'>,
 	day: Day
 ): Interval[] {
-	return students.reduce((acc, s) => intersect(acc, freeTime(s, data, day)), WHOLE_DAY);
+	const free = students.reduce((acc, s) => intersect(acc, freeTime(s, data, day)), WHOLE_DAY);
+	const sessions = union(...students.map((s) => spansOnDay(sessionsFor(s.id, data.sessions), day)));
+	return union(free, subtract(groupProtectedTime(students, data.schedules, day), sessions));
 }
 
 export interface Layer {
@@ -78,21 +94,14 @@ export interface Layer {
 
 /**
  * Split a day into segments by which Schedules take time from at least one
- * selected Student, for the Planner. A Schedule leaves a hole wherever every
- * selected Student it applies to has Protected Time.
+ * selected Student, for the Planner. Any selected Student's Protected Time
+ * leaves a hole in every Schedule, for the whole group.
  */
 export function plannerLayers(students: Student[], schedules: Schedule[], day: Day): Layer[] {
-	const kept = new Map(students.map((st) => [st.id, protectedTime(st, schedules, day)]));
+	const kept = groupProtectedTime(students, schedules, day);
 	const taken = schedules
-		.filter((s) => !s.protected)
-		.map((s) => ({
-			id: s.id,
-			intervals: union(
-				...students
-					.filter((st) => matchesAudience(st, s.audience))
-					.map((st) => takenBySchedule(s, day, kept.get(st.id)))
-			)
-		}));
+		.filter((s) => !s.protected && students.some((st) => matchesAudience(st, s.audience)))
+		.map((s) => ({ id: s.id, intervals: takenBySchedule(s, day, kept) }));
 	return segment(taken);
 }
 
@@ -199,4 +208,37 @@ export function hasConflict(session: Session, data: AppData): boolean {
 		providerConflicts(session, data.sessions).length > 0 ||
 		sessionConflicts(session, data).length > 0
 	);
+}
+
+export interface Block {
+	startDay: Day;
+	endDay: Day;
+	start: number;
+	end: number;
+}
+
+/**
+ * Join each day's intervals into blocks, stacking the same time on consecutive
+ * days into one, so the Planner can outline Mon–Fri 10:00 as a single block.
+ */
+export function stackDays(byDay: Interval[][]): Block[] {
+	const out: Block[] = [];
+	let open: Block[] = [];
+	byDay.forEach((intervals, d) => {
+		const day = d as Day;
+		const next: Block[] = [];
+		for (const [start, end] of intervals) {
+			const above = open.find((b) => b.start === start && b.end === end);
+			if (above) {
+				above.endDay = day;
+				next.push(above);
+			} else {
+				const block = { startDay: day, endDay: day, start, end };
+				out.push(block);
+				next.push(block);
+			}
+		}
+		open = next;
+	});
+	return out;
 }

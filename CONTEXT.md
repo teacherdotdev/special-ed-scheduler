@@ -75,7 +75,7 @@ For one Student, the time outside all of their Schedules, plus their Protected T
 _Avoid_: Open time, availability
 
 **Common Free Time**:
-The time that is Free Time for every Student in a selected group.
+The time that is Free Time for every Student in a selected group, plus any one of their Protected Time, which stays free for the whole group whatever else covers it. A Session booked into Protected Time that isn't another Student's own Free Time is still a Conflict for that Student.
 _Avoid_: Overlap, shared availability
 
 **Session**:

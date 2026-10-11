@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commonFreeTime, freeTime, plannerLayers, sessionConflicts } from './freeTime';
+import { commonFreeTime, freeTime, plannerLayers, sessionConflicts, stackDays } from './freeTime';
 import { GRID_END, GRID_START } from './time';
 import type { AppData, Schedule, Session, Student } from './types';
 
@@ -120,6 +120,37 @@ describe('commonFreeTime', () => {
 			[645, 855]
 		]);
 	});
+
+	it('adds any selected Student’s Protected Time, less their Sessions', () => {
+		const speech: Schedule = {
+			...recess4,
+			id: 'speech',
+			protected: true,
+			audience: {
+				kind: 'conditions',
+				conditions: [{ propertyId: 'g', op: 'anyOf', values: ['5th'] }]
+			},
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630 }]
+		};
+		const session: Session = {
+			id: 'x',
+			startDay: 0,
+			endDay: 0,
+			start: 620,
+			end: 630,
+			title: '',
+			notes: '',
+			studentIds: ['t'],
+			providerIds: []
+		};
+		// Timmy has Recess at 10:00 but Stacy's Protected Time frees it for the pair.
+		expect(
+			commonFreeTime([timmy, stacy], data([schoolHours, recess4, speech], [session]), 0)
+		).toEqual([
+			[540, 620],
+			[645, 855]
+		]);
+	});
 });
 
 describe('plannerLayers', () => {
@@ -143,7 +174,7 @@ describe('plannerLayers', () => {
 		expect(plannerLayers([stacy], [recess4], 0)).toEqual([]);
 	});
 
-	it('leaves a hole only where every Student a Schedule applies to is protected', () => {
+	it('leaves a hole for the whole group wherever any selected Student is protected', () => {
 		const ava: Student = { id: 'a', name: 'Ava', values: { g: '4th', sp: true } };
 		const ben: Student = { id: 'b', name: 'Ben', values: { g: '4th' } };
 		const speech: Schedule = {
@@ -157,6 +188,9 @@ describe('plannerLayers', () => {
 			{ start: 630, end: 645, scheduleIds: ['recess4'] }
 		]);
 		expect(plannerLayers([ava, ben], [recess4, speech], 0)).toEqual([
+			{ start: 630, end: 645, scheduleIds: ['recess4'] }
+		]);
+		expect(plannerLayers([ben], [recess4, speech], 0)).toEqual([
 			{ start: 600, end: 645, scheduleIds: ['recess4'] }
 		]);
 	});
@@ -203,5 +237,26 @@ describe('sessionConflicts with Protected Time', () => {
 			providerIds: []
 		};
 		expect(sessionConflicts(session, data([schoolHours, recess4, speech], [session]))).toEqual([]);
+	});
+});
+
+describe('stackDays', () => {
+	it('stacks the same time on consecutive days into one block', () => {
+		expect(
+			stackDays([
+				[[600, 630]],
+				[[600, 630]],
+				[],
+				[
+					[600, 630],
+					[700, 720]
+				],
+				[[600, 630]]
+			])
+		).toEqual([
+			{ startDay: 0, endDay: 1, start: 600, end: 630 },
+			{ startDay: 3, endDay: 4, start: 600, end: 630 },
+			{ startDay: 3, endDay: 3, start: 700, end: 720 }
+		]);
 	});
 });

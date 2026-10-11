@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { matchesAudience } from '$lib/domain/audience';
-	import { blockersFor, hasConflict, plannerLayers } from '$lib/domain/freeTime';
+	import {
+		blockersFor,
+		groupProtectedTime,
+		hasConflict,
+		plannerLayers,
+		stackDays
+	} from '$lib/domain/freeTime';
 	import {
 		NO_PROVIDER_COLOR,
 		plannerSessions,
@@ -53,6 +59,11 @@
 				count: l.scheduleIds.length
 			}))
 		)
+	);
+
+	/** Where any selected Student's Protected Time keeps the time free for the whole group. */
+	const outlines = $derived(
+		stackDays(DAYS.map((d) => groupProtectedTime(chosen, data.schedules, d)))
 	);
 
 	const providerOf = $derived(new Map(data.providers.map((p) => [p.id, p])));
@@ -297,6 +308,7 @@
 				noun="Session"
 				variant="session"
 				{background}
+				{outlines}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -314,6 +326,7 @@
 			{#each legend as { s, count } (s.id)}
 				<a class="key" href="/schedules/{s.id}" title="Edit {s.name}">
 					{#if s.protected}
+						<span class="sw protected"></span>
 						<ShieldCheck size={14} aria-label="Protected Time" />
 					{:else}
 						<span class="sw schedule"></span>
@@ -422,6 +435,10 @@
 	.sw.schedule {
 		background: color-mix(in srgb, #30a46c 30%, white);
 		border-color: #30a46c;
+	}
+	.sw.protected {
+		background: white;
+		border: 2px dashed #30a46c;
 	}
 	.sw.free {
 		background: white;
