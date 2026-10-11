@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { DAY, type Span } from './sample';
 
 	/**
-	 * One day as the Planner draws it: each Schedule's ruled-out time in its
-	 * color, stripes where several overlap, white where everyone is free, and
-	 * Sessions as dark blocks on top.
+	 * One day as the Planner draws it: ruled-out time in green, darker where
+	 * several Schedules overlap, white where everyone is free, and Sessions as
+	 * dark blocks on top.
 	 */
 	let {
 		layers,
@@ -33,11 +34,10 @@
 		return out;
 	});
 
+	/** One green, a shade darker for each further Schedule overlapping there, as in the Planner. */
 	function fill(colors: string[]) {
-		const soft = colors.map((c) => `color-mix(in srgb, ${c} 42%, white)`);
-		if (soft.length === 1) return soft[0];
-		const stops = soft.map((c, i) => `${c} ${i * 6}px ${(i + 1) * 6}px`).join(', ');
-		return `repeating-linear-gradient(135deg, ${stops})`;
+		const strength = Math.min(30 + (colors.length - 1) * 18, 84);
+		return `color-mix(in srgb, ${SCHEDULE_COLOR} ${strength}%, white)`;
 	}
 </script>
 

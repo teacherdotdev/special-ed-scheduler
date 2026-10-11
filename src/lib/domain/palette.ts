@@ -14,6 +14,9 @@ export const PALETTE = [
 	'#5b6b82'
 ] as const;
 
+/** Every Schedule is drawn in this one green for now, darker where more of them overlap. */
+export const SCHEDULE_COLOR = '#30a46c';
+
 export function nextColor(used: string[]): string {
 	return PALETTE.find((c) => !used.includes(c)) ?? PALETTE[used.length % PALETTE.length];
 }
