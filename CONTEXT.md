@@ -75,15 +75,14 @@ For one Student, the time outside all of their Schedules, plus their Protected T
 _Avoid_: Open time, availability
 
 **Common Free Time**:
-The time that is Free Time for every Student in a selected group, plus any one of their Protected Time, which stays free for the whole group whatever else covers it. A Session booked into Protected Time that isn't another Student's own Free Time is still a Conflict for that Student.
-_Avoid_: Overlap, shared availability
+The time that is Free Time for every Student in a selected group, plus any one of their Protected Time, which stays free for the whole group whatever else covers it._Avoid_: Overlap, shared availability
 
 **Session**:
 A booked time on one or more Linked Days of the Template Week in which one or more Providers serve a group of Students. A Session is kept even if all of its Students or Providers are removed.
 _Avoid_: Event, appointment, meeting
 
 **Conflict**:
-A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. Conflicts are allowed and flagged, not prevented.
+A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. Inside any of its Students' Protected Time, no Schedule makes a Conflict for any of them; only other Sessions can. Conflicts are allowed and flagged, not prevented.
 _Avoid_: Error, clash
 
 **Planner**:
