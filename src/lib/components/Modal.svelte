@@ -9,6 +9,8 @@
 		/** When set, the Provider must type this to enable the confirm button. */
 		typeToConfirm?: string;
 		disabled?: boolean;
+		/** Widest it gets, in pixels; it still fits narrow screens. */
+		width?: number;
 		onconfirm: () => void;
 		/** Leave unset for a question that must be answered: no Cancel, Escape or backdrop close. */
 		oncancel?: () => void;
@@ -21,6 +23,7 @@
 		danger = false,
 		typeToConfirm,
 		disabled = false,
+		width = 480,
 		onconfirm,
 		oncancel,
 		children
@@ -37,7 +40,13 @@
 	role="presentation"
 	onclick={(e) => e.target === e.currentTarget && oncancel?.()}
 >
-	<div class="modal" role="dialog" aria-modal="true" aria-label={title}>
+	<div
+		class="modal"
+		role="dialog"
+		aria-modal="true"
+		aria-label={title}
+		style:width="min({width}px, calc(100vw - 32px))"
+	>
 		<h2>{title}</h2>
 		<div class="content">{@render children()}</div>
 		{#if typeToConfirm}
@@ -72,7 +81,6 @@
 		background: white;
 		border-radius: 12px;
 		padding: 20px 22px;
-		width: min(480px, calc(100vw - 32px));
 		box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
 	}
 	h2 {

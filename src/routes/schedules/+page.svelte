@@ -206,9 +206,7 @@
 		color: inherit;
 		text-decoration: none;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.open::after {
 		content: '';

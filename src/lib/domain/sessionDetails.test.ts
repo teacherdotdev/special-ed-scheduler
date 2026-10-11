@@ -50,6 +50,11 @@ describe('studentDetails', () => {
 		expect(studentDetails({ ...ben, values: { sv: [] } }, withServices)).toEqual([]);
 	});
 
+	it('shows Text as written', () => {
+		const ben: Student = { id: 'b', name: 'Ben', values: { r: 'Portable 2' } };
+		expect(studentDetails(ben, [prop('r', 'Room', 'freeText')])).toEqual(['Portable 2']);
+	});
+
 	it('follows Caseload order, not the order values were set', () => {
 		const reordered = [properties[2], properties[0]];
 		expect(studentDetails(ava, reordered)).toEqual(['EL', '4th']);

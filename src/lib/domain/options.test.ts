@@ -137,5 +137,37 @@ describe('defaultIcon', () => {
 		expect(defaultIcon('Bus rider', 'checkbox')).toBe('square-check');
 		expect(defaultIcon('Room', 'select')).toBe('circle-chevron-down');
 		expect(defaultIcon('Services', 'multiSelect')).toBe('list-checks');
+		expect(defaultIcon('Room', 'freeText')).toBe('type');
+	});
+});
+
+describe('Text Properties', () => {
+	function withRoom(): AppData {
+		const d = data();
+		d.properties.push({
+			id: 'r',
+			name: 'Room',
+			type: 'freeText',
+			options: [],
+			icon: 'type',
+			showInSessions: false
+		});
+		d.students[0].values.r = '12';
+		d.students[1].values.r = 'P1';
+		return d;
+	}
+
+	it('have no Options, even after their values are loaded', () => {
+		const d = withRoom();
+		ensureOptions(d);
+		expect(d.properties[1].options).toEqual([]);
+	});
+
+	it('offer the values Students have in a Condition, like Name', () => {
+		expect(conditionChoices({ propertyId: 'r', op: 'anyOf', values: ['14'] }, withRoom())).toEqual([
+			'12',
+			'P1',
+			'14'
+		]);
 	});
 });

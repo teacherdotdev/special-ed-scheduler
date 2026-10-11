@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { freeTime } from './freeTime';
 import { intersect, subtract, union, type Interval } from './intervals';
-import { dropEmptyValues, migrateSchedules, repairSpans } from './migrate';
+import { dropEmptyValues, migrateProperties, migrateSchedules, repairSpans } from './migrate';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Day, Schedule, Student } from './types';
+import type { AppData, Day, Property, Schedule, Student } from './types';
 
 describe('repairSpans', () => {
 	it('gives repeated Window ids fresh ones and drops display fields', () => {
@@ -39,6 +39,19 @@ describe('dropEmptyValues', () => {
 		const students = [{ id: 'a', name: 'Ava', values: { sv: [' ', ''], g: '4th', ot: ['OT'] } }];
 		dropEmptyValues(students);
 		expect(students[0].values).toEqual({ g: '4th', ot: ['OT'] });
+	});
+});
+
+describe('migrateProperties', () => {
+	const base = { id: 'p', name: 'Room', options: [], icon: 'tag', showInSessions: false };
+
+	it('reads the old Text type as Select and keeps the new Text type', () => {
+		const [legacy, text] = migrateProperties([
+			{ ...base, type: 'text' as Property['type'] },
+			{ ...base, type: 'freeText' }
+		]);
+		expect(legacy.type).toBe('select');
+		expect(text.type).toBe('freeText');
 	});
 });
 

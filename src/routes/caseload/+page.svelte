@@ -4,12 +4,15 @@
 	import {
 		CalendarDays,
 		CheckSquare,
+		ChevronDown,
 		CircleChevronDown,
 		FileDown,
 		FileUp,
 		ListChecks,
 		Plus,
-		Trash2
+		Sheet,
+		Trash2,
+		Type
 	} from '@lucide/svelte';
 	import {
 		audienceMembers,
@@ -44,6 +47,7 @@
 	let deletingOption = $state<{ property: Property; option: string } | null>(null);
 	let deletingStudent = $state<Student | null>(null);
 	let exporting = $state(false);
+	let importing = $state(false);
 
 	async function startDraft() {
 		draft = { name: '', error: '' };
@@ -139,9 +143,33 @@
 		</div>
 		<div class="head-actions">
 			<UndoButtons />
-			<button class="export" onclick={() => importer.pick()}>
-				<FileUp size={16} /> Import
-			</button>
+			<Popover bind:open={importing} align="right" minWidth={240}>
+				{#snippet trigger({ toggle })}
+					<button class="export" onclick={toggle}>
+						<FileUp size={16} /> Import <ChevronDown size={14} />
+					</button>
+				{/snippet}
+				{#snippet children({ close })}
+					<button
+						class="pick"
+						onclick={() => {
+							close();
+							importer.pick('spreadsheet');
+						}}
+					>
+						<Sheet size={14} /> Spreadsheet (CSV or Excel)
+					</button>
+					<button
+						class="pick"
+						onclick={() => {
+							close();
+							importer.pick();
+						}}
+					>
+						<FileUp size={14} /> Service Scheduler file
+					</button>
+				{/snippet}
+			</Popover>
 			<button
 				class="export"
 				disabled={data.students.length === 0}
@@ -199,7 +227,9 @@
 									<div class="muted type-note">
 										{p.type === 'checkbox'
 											? 'Checkbox'
-											: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
+											: p.type === 'freeText'
+												? 'Text'
+												: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
 									</div>
 									<label
 										class="show-toggle"
@@ -242,6 +272,9 @@
 								<button class="pick" onclick={() => addColumn('checkbox')}>
 									<CheckSquare size={14} /> Checkbox
 								</button>
+								<button class="pick" onclick={() => addColumn('freeText')}>
+									<Type size={14} /> Text
+								</button>
 							{/snippet}
 						</Popover>
 					</th>
@@ -277,6 +310,14 @@
 										options={p.options}
 										onchange={(v) => store.setValue(s.id, p.id, v)}
 										ondeleteoption={(option) => (deletingOption = { property: p, option })}
+									/>
+								{:else if p.type === 'freeText'}
+									<input
+										class="cell"
+										value={typeof s.values[p.id] === 'string' ? (s.values[p.id] as string) : ''}
+										title={typeof s.values[p.id] === 'string' ? (s.values[p.id] as string) : ''}
+										onchange={(e) => store.setValue(s.id, p.id, e.currentTarget.value)}
+										onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
 									/>
 								{:else}
 									<label class="check">

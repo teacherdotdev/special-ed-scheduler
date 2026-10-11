@@ -4,13 +4,14 @@ export type Minute = number;
 /** 0 = Monday … 4 = Friday. */
 export type Day = 0 | 1 | 2 | 3 | 4;
 
-export type PropertyType = 'select' | 'multiSelect' | 'checkbox';
+/** Text is stored as 'freeText': older data used 'text' for what is now Select (ADR-0004). */
+export type PropertyType = 'select' | 'multiSelect' | 'checkbox' | 'freeText';
 
 export interface Property {
 	id: string;
 	name: string;
 	type: PropertyType;
-	/** A Select or Multi-select Property's Options, kept even when no Student uses them. Empty for Checkboxes. */
+	/** A Select or Multi-select Property's Options, kept even when no Student uses them. Empty for Checkboxes and Text. */
 	options: string[];
 	/** Name of the icon shown with the Property, from the curated set. */
 	icon: string;
@@ -18,7 +19,7 @@ export interface Property {
 	showInSessions: boolean;
 }
 
-/** A Select's Option, a Multi-select's Options (never empty), or a Checkbox's state. */
+/** A Select's Option, a Multi-select's Options (never empty), a Checkbox's state, or Text. */
 export type PropertyValue = string | string[] | boolean;
 
 export interface Student {

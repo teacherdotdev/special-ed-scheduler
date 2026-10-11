@@ -11,7 +11,7 @@ export function normalizeText(value: string): string {
 	return value.trim().toLowerCase();
 }
 
-/** A Student's Name, Select Option or Multi-select Options, leaving out blanks. */
+/** A Student's Name, Select Option, Multi-select Options or Text, leaving out blanks. */
 export function textValues(student: Student, propertyId: string): string[] {
 	if (propertyId === NAME_PROPERTY_ID) return [student.name];
 	const v = student.values[propertyId];

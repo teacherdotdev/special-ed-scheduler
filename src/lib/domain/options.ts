@@ -7,8 +7,8 @@ import {
 	type PropertyType
 } from './types';
 
-/** Select and Multi-select Properties take Options; Checkboxes don't. */
-export const hasOptions = (type: PropertyType) => type !== 'checkbox';
+/** Select and Multi-select Properties take Options; Checkboxes and Text don't. */
+export const hasOptions = (type: PropertyType) => type === 'select' || type === 'multiSelect';
 
 export function hasOption(options: string[], value: string): boolean {
 	const key = normalizeText(value);
@@ -37,17 +37,21 @@ export function inOptionOrder(values: string[], options: string[]): string[] {
 }
 
 /**
- * What a Condition's value picker offers: every Option (or Name), plus any value
- * the Condition already holds, so a stale value can always be unchecked.
+ * What a Condition's value picker offers: every Option, or for Name and Text the
+ * values Students have, plus any value the Condition already holds, so a stale
+ * value can always be unchecked.
  */
 export function conditionChoices(
 	condition: Extract<Condition, { op: 'anyOf' }>,
 	data: Pick<AppData, 'properties' | 'students'>
 ): string[] {
+	const property = data.properties.find((p) => p.id === condition.propertyId);
 	const base =
-		condition.propertyId === NAME_PROPERTY_ID
-			? data.students.map((s) => s.name)
-			: (data.properties.find((p) => p.id === condition.propertyId)?.options ?? []);
+		condition.propertyId === NAME_PROPERTY_ID || property?.type === 'freeText'
+			? data.students
+					.flatMap((s) => textValues(s, condition.propertyId))
+					.reduce(withOption, [] as string[])
+			: (property?.options ?? []);
 	return condition.values.reduce(withOption, base);
 }
 
@@ -99,6 +103,7 @@ export function defaultIcon(name: string, type: Property['type']): string {
 	if (/grade|year|level/.test(n)) return 'graduation-cap';
 	if (/teacher|homeroom|staff/.test(n)) return 'user';
 	if (/^el$|ell|language|esl/.test(n)) return 'languages';
+	if (type === 'freeText') return 'type';
 	if (type === 'multiSelect') return 'list-checks';
 	return type === 'checkbox' ? 'square-check' : 'circle-chevron-down';
 }

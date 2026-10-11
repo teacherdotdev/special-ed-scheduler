@@ -31,5 +31,8 @@
 	"packageManager": "pnpm@11.21.0",
 	"engines": {
 		"node": "22.x"
+	},
+	"dependencies": {
+		"read-excel-file": "^9.3.12"
 	}
 }

@@ -10,7 +10,7 @@ export interface StudentLine {
 
 /**
  * A Student's values for the Properties shown in Sessions, in Caseload order.
- * A Select shows its Option; a Multi-select shows its Options in Option order,
+ * A Select shows its Option and Text its text; a Multi-select shows its Options in Option order,
  * joined; a Checkbox shows its name when checked. Unset
  * values are left out.
  */
@@ -21,7 +21,7 @@ export function studentDetails(student: Student, properties: Property[]): string
 		const v = student.values[p.id];
 		if (p.type === 'checkbox') {
 			if (v === true) out.push(p.name);
-		} else if (p.type === 'select') {
+		} else if (p.type === 'select' || p.type === 'freeText') {
 			if (typeof v === 'string' && v.trim()) out.push(v);
 		} else if (p.type === 'multiSelect') {
 			const options = textValues(student, p.id);

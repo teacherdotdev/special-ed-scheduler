@@ -29,6 +29,7 @@
 		SquareCheck,
 		Star,
 		Tag,
+		Type,
 		User,
 		Users
 	} from '@lucide/svelte';
@@ -65,7 +66,8 @@
 		dumbbell: Dumbbell,
 		'circle-chevron-down': CircleChevronDown,
 		'list-checks': ListChecks,
-		'square-check': SquareCheck
+		'square-check': SquareCheck,
+		type: Type
 	} as const;
 
 	export const ICON_NAMES = Object.keys(PROPERTY_ICONS) as (keyof typeof PROPERTY_ICONS)[];
