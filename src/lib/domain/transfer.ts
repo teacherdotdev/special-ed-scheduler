@@ -1,6 +1,6 @@
 import { normalizeText } from './audience';
 import { clone } from './clone';
-import { migrateProperties, migrateSchedules } from './migrate';
+import { dropEmptyValues, migrateProperties, migrateSchedules } from './migrate';
 import { ensureOptions, newProperty, withOption } from './options';
 import {
 	NAME_PROPERTY_ID,
@@ -142,8 +142,9 @@ export function applyImport(
 			const values: Record<string, PropertyValue> = {};
 			for (const [fileId, v] of Object.entries(incoming.values)) {
 				const id = idMap.get(fileId);
-				if (id) values[id] = v;
+				if (id) values[id] = Array.isArray(v) ? [...v] : v;
 			}
+			dropEmptyValues([{ values }]);
 			const existing = data.students.find(
 				(s) => normalizeText(s.name) === normalizeText(incoming.name)
 			);

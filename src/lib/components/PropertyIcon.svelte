@@ -18,6 +18,7 @@
 		Heart,
 		House,
 		Languages,
+		ListChecks,
 		MapPin,
 		MessageCircle,
 		Mic,
@@ -63,6 +64,7 @@
 		music: Music,
 		dumbbell: Dumbbell,
 		'circle-chevron-down': CircleChevronDown,
+		'list-checks': ListChecks,
 		'square-check': SquareCheck
 	} as const;
 

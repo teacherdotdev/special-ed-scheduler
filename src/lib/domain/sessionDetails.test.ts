@@ -39,6 +39,17 @@ describe('studentDetails', () => {
 		expect(studentDetails(ben, properties)).toEqual(['Mr. Ortiz']);
 	});
 
+	it('shows a Multi-select as one detail, its Options joined in Option order', () => {
+		const services: Property = {
+			...prop('sv', 'Services', 'multiSelect'),
+			options: ['Speech', 'OT', 'PT']
+		};
+		const withServices = [properties[0], services, properties[2]];
+		const ben: Student = { id: 'b', name: 'Ben', values: { g: '5th', sv: ['PT', 'Speech'] } };
+		expect(studentDetails(ben, withServices)).toEqual(['5th', 'Speech, PT']);
+		expect(studentDetails({ ...ben, values: { sv: [] } }, withServices)).toEqual([]);
+	});
+
 	it('follows Caseload order, not the order values were set', () => {
 		const reordered = [properties[2], properties[0]];
 		expect(studentDetails(ava, reordered)).toEqual(['EL', '4th']);

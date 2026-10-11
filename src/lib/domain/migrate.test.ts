@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { repairSpans } from './migrate';
+import { dropEmptyValues, repairSpans } from './migrate';
 import type { AppData } from './types';
 
 describe('repairSpans', () => {
@@ -28,5 +28,13 @@ describe('repairSpans', () => {
 			{ id: 'w', startDay: 0, endDay: 0, start: 480, end: 655 },
 			{ id: 'fresh1', startDay: 0, endDay: 0, start: 665, end: 840 }
 		]);
+	});
+});
+
+describe('dropEmptyValues', () => {
+	it('leaves a Multi-select with no Options unset', () => {
+		const students = [{ id: 'a', name: 'Ava', values: { sv: [' ', ''], g: '4th', ot: ['OT'] } }];
+		dropEmptyValues(students);
+		expect(students[0].values).toEqual({ g: '4th', ot: ['OT'] });
 	});
 });

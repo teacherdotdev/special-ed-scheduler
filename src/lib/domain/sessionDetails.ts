@@ -1,3 +1,5 @@
+import { textValues } from './audience';
+import { inOptionOrder } from './options';
 import type { Property, Session, Student } from './types';
 
 /** One Student as Sessions show them: their Name, then their values for the Properties shown in Sessions. */
@@ -8,7 +10,8 @@ export interface StudentLine {
 
 /**
  * A Student's values for the Properties shown in Sessions, in Caseload order.
- * A Select shows its Option; a Checkbox shows its name when checked. Unset
+ * A Select shows its Option; a Multi-select shows its Options in Option order,
+ * joined; a Checkbox shows its name when checked. Unset
  * values are left out.
  */
 export function studentDetails(student: Student, properties: Property[]): string[] {
@@ -20,6 +23,9 @@ export function studentDetails(student: Student, properties: Property[]): string
 			if (v === true) out.push(p.name);
 		} else if (p.type === 'select') {
 			if (typeof v === 'string' && v.trim()) out.push(v);
+		} else if (p.type === 'multiSelect') {
+			const options = textValues(student, p.id);
+			if (options.length) out.push(inOptionOrder(options, p.options).join(', '));
 		}
 	}
 	return out;

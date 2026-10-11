@@ -1,6 +1,6 @@
 import { defaultIcon, ensureOptions } from './options';
 import { RETIRED_COLORS } from './palette';
-import type { AppData, Property, Schedule, Session, Window } from './types';
+import type { AppData, Property, Schedule, Session, Student, Window } from './types';
 
 /** Select Properties were called Text before; older saves and files still say so. */
 export function migrateProperties(properties: Property[]): Property[] {
@@ -63,6 +63,13 @@ export function repairSpans(data: AppData, newId: () => string = () => crypto.ra
 	}));
 }
 
+/** A Multi-select with no Options is unset, so it's stored without a value. */
+export function dropEmptyValues(students: Pick<Student, 'values'>[]): void {
+	for (const s of students)
+		for (const [id, v] of Object.entries(s.values))
+			if (Array.isArray(v) && !v.some((x) => x.trim())) delete s.values[id];
+}
+
 /** Bring saved data from any earlier version up to the current shape. */
 export function migrateData(data: AppData): AppData {
 	const next = {
@@ -73,6 +80,7 @@ export function migrateData(data: AppData): AppData {
 		providers: data.providers ?? [],
 		meId: data.meId ?? null
 	};
+	dropEmptyValues(next.students);
 	ensureOptions(next);
 	repairSpans(next);
 	return next;

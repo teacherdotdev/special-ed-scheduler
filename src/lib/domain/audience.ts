@@ -11,18 +11,18 @@ export function normalizeText(value: string): string {
 	return value.trim().toLowerCase();
 }
 
-export function textValue(student: Student, propertyId: string): string | undefined {
-	if (propertyId === NAME_PROPERTY_ID) return student.name;
+/** A Student's Name, Select Option or Multi-select Options, leaving out blanks. */
+export function textValues(student: Student, propertyId: string): string[] {
+	if (propertyId === NAME_PROPERTY_ID) return [student.name];
 	const v = student.values[propertyId];
-	return typeof v === 'string' && v.trim() !== '' ? v : undefined;
+	const values = typeof v === 'string' ? [v] : Array.isArray(v) ? v : [];
+	return values.filter((x) => x.trim() !== '');
 }
 
 export function matchesCondition(student: Student, condition: Condition): boolean {
 	if (condition.op === 'anyOf') {
-		const v = textValue(student, condition.propertyId);
-		if (v === undefined) return false;
 		const wanted = new Set(condition.values.map(normalizeText));
-		return wanted.has(normalizeText(v));
+		return textValues(student, condition.propertyId).some((v) => wanted.has(normalizeText(v)));
 	}
 	const checked = student.values[condition.propertyId] === true;
 	return condition.op === 'checked' ? checked : !checked;

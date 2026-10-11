@@ -1,6 +1,6 @@
 import { normalizeText, removePropertyFromAudience } from '$lib/domain/audience';
 import { migrateData } from '$lib/domain/migrate';
-import { deleteOption, newProperty, withOption } from '$lib/domain/options';
+import { deleteOption, inOptionOrder, newProperty, withOption } from '$lib/domain/options';
 import { nextColor } from '$lib/domain/palette';
 import { findProviderByName, newProvider } from '$lib/domain/providers';
 import { applyImport, type ExportChoice, type TransferFile } from '$lib/domain/transfer';
@@ -227,7 +227,8 @@ class Store {
 	// Properties
 
 	addProperty(type: PropertyType): Property {
-		const property = newProperty(newId(), type === 'select' ? 'Select' : 'Checkbox', type);
+		const names = { select: 'Select', multiSelect: 'Multi-select', checkbox: 'Checkbox' };
+		const property = newProperty(newId(), names[type], type);
 		this.change((d) => void d.properties.push(property));
 		return property;
 	}
@@ -297,6 +298,15 @@ class Store {
 			if (typeof value === 'string') {
 				p.options = withOption(p.options, value);
 				value = value.trim();
+			}
+			if (Array.isArray(value)) {
+				// Kept once each, in Option order; none left means unset.
+				p.options = value.reduce(withOption, p.options);
+				value = inOptionOrder(value.reduce(withOption, [] as string[]), p.options);
+				if (!value.length) {
+					delete s.values[propertyId];
+					return;
+				}
 			}
 			s.values[propertyId] = value;
 		});

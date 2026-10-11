@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { conditionChoices, defaultIcon, deleteOption, ensureOptions, withOption } from './options';
+import {
+	conditionChoices,
+	defaultIcon,
+	deleteOption,
+	ensureOptions,
+	inOptionOrder,
+	withOption
+} from './options';
 import type { AppData } from './types';
 
 function data(): AppData {
@@ -81,6 +88,47 @@ describe('Options', () => {
 	});
 });
 
+describe('Multi-select Options', () => {
+	function multi(): AppData {
+		const d = data();
+		d.properties.push({
+			id: 'sv',
+			name: 'Services',
+			type: 'multiSelect',
+			options: ['Speech', 'OT'],
+			icon: 'list-checks',
+			showInSessions: false
+		});
+		d.students[0].values.sv = ['Speech', 'OT'];
+		d.students[1].values.sv = ['OT'];
+		return d;
+	}
+
+	it('deleting an Option removes it from each Student, clearing those left with none', () => {
+		const d = multi();
+		deleteOption(d, 'sv', 'ot');
+		expect(d.properties[1].options).toEqual(['Speech']);
+		expect(d.students.map((s) => s.values.sv)).toEqual([['Speech'], undefined]);
+		expect('sv' in d.students[1].values).toBe(false);
+	});
+
+	it('fills in Options every Student uses', () => {
+		const d = multi();
+		d.properties[1].options = [];
+		d.students[1].values.sv = ['PT', 'OT'];
+		ensureOptions(d);
+		expect(d.properties[1].options).toEqual(['Speech', 'OT', 'PT']);
+	});
+
+	it('orders values by the Property’s Options, unknown ones last', () => {
+		expect(inOptionOrder(['OT', 'Art', 'speech'], ['Speech', 'OT'])).toEqual([
+			'speech',
+			'OT',
+			'Art'
+		]);
+	});
+});
+
 describe('defaultIcon', () => {
 	it('picks icons that fit common Properties', () => {
 		expect(defaultIcon('Grade', 'select')).toBe('graduation-cap');
@@ -88,5 +136,6 @@ describe('defaultIcon', () => {
 		expect(defaultIcon('EL', 'checkbox')).toBe('languages');
 		expect(defaultIcon('Bus rider', 'checkbox')).toBe('square-check');
 		expect(defaultIcon('Room', 'select')).toBe('circle-chevron-down');
+		expect(defaultIcon('Services', 'multiSelect')).toBe('list-checks');
 	});
 });

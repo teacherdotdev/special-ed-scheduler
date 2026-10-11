@@ -7,6 +7,7 @@
 		CircleChevronDown,
 		FileDown,
 		FileUp,
+		ListChecks,
 		Plus,
 		Trash2
 	} from '@lucide/svelte';
@@ -14,7 +15,8 @@
 		audienceMembers,
 		audienceUsesProperty,
 		normalizeText,
-		removePropertyFromAudience
+		removePropertyFromAudience,
+		textValues
 	} from '$lib/domain/audience';
 	import { clone } from '$lib/domain/clone';
 	import { sessionsFor } from '$lib/domain/freeTime';
@@ -24,6 +26,7 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
 	import PropertyIcon, { ICON_NAMES } from '$lib/components/PropertyIcon.svelte';
+	import MultiSelectCell from '$lib/components/MultiSelectCell.svelte';
 	import SelectCell from '$lib/components/SelectCell.svelte';
 	import UndoButtons from '$lib/components/UndoButtons.svelte';
 	import { importer } from '$lib/state/importer.svelte';
@@ -117,10 +120,8 @@
 		const copy = clone(data);
 		deleteOption(copy, property.id, option);
 		return {
-			valueCount: data.students.filter(
-				(s) =>
-					typeof s.values[property.id] === 'string' &&
-					normalizeText(s.values[property.id] as string) === normalizeText(option)
+			valueCount: data.students.filter((s) =>
+				textValues(s, property.id).some((v) => normalizeText(v) === normalizeText(option))
 			).length,
 			schedules: impactOn(copy.schedules)
 		};
@@ -196,7 +197,9 @@
 										{/each}
 									</div>
 									<div class="muted type-note">
-										{p.type === 'select' ? `Select · ${p.options.length} Options` : 'Checkbox'}
+										{p.type === 'checkbox'
+											? 'Checkbox'
+											: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
 									</div>
 									<label
 										class="show-toggle"
@@ -233,6 +236,9 @@
 								<button class="pick" onclick={() => addColumn('select')}>
 									<CircleChevronDown size={14} /> Select
 								</button>
+								<button class="pick" onclick={() => addColumn('multiSelect')}>
+									<ListChecks size={14} /> Multi-select
+								</button>
 								<button class="pick" onclick={() => addColumn('checkbox')}>
 									<CheckSquare size={14} /> Checkbox
 								</button>
@@ -263,6 +269,13 @@
 											: undefined}
 										options={p.options}
 										onselect={(v) => store.setValue(s.id, p.id, v)}
+										ondeleteoption={(option) => (deletingOption = { property: p, option })}
+									/>
+								{:else if p.type === 'multiSelect'}
+									<MultiSelectCell
+										values={textValues(s, p.id)}
+										options={p.options}
+										onchange={(v) => store.setValue(s.id, p.id, v)}
 										ondeleteoption={(option) => (deletingOption = { property: p, option })}
 									/>
 								{:else}
@@ -369,8 +382,10 @@
 		}}
 	>
 		<p>
-			{optionImpact.valueCount} Student{optionImpact.valueCount === 1 ? '' : 's'} will have their {property.name}
-			cleared.
+			{optionImpact.valueCount} Student{optionImpact.valueCount === 1 ? '' : 's'}
+			{property.type === 'multiSelect'
+				? `will lose “${option}” from their ${property.name}.`
+				: `will have their ${property.name} cleared.`}
 		</p>
 		{#if optionImpact.schedules.length}
 			<p>“{option}” will be removed from these Schedules’ Conditions:</p>

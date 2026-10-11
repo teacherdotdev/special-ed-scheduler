@@ -147,6 +147,29 @@ describe('applyImport', () => {
 		expect(target.students[1].values).toEqual({ grade2: '5th' });
 	});
 
+	it('replaces an existing Student’s Multi-select with the incoming one', () => {
+		const services = (id: string): AppData['properties'][number] => ({
+			id,
+			name: 'Services',
+			type: 'multiSelect',
+			options: [],
+			icon: 'list-checks',
+			showInSessions: false
+		});
+		const from = source();
+		from.properties.push(services('sv'));
+		from.students[0].values.sv = ['OT'];
+		const target = teammate();
+		target.properties.push(services('mine'));
+		target.students[0].values.mine = ['Speech'];
+
+		const file = roundTrip(buildExport(from, { includeCaseload: true, scheduleIds: [] }));
+		applyImport(target, file, { includeCaseload: true, scheduleIds: [] }, ids('n'));
+
+		expect(target.students[0].values.mine).toEqual(['OT']);
+		expect(target.properties.find((p) => p.id === 'mine')!.options).toEqual(['OT']);
+	});
+
 	it('carries whether new Properties show in Sessions, keeping existing ones as they are', () => {
 		const data = source();
 		data.properties[0].showInSessions = true;
