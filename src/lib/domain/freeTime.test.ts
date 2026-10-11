@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	commonFreeTime,
-	freeTime,
-	plannerLayers,
-	protectedLayers,
-	sessionConflicts
-} from './freeTime';
+import { commonFreeTime, freeTime, plannerLayers, sessionConflicts } from './freeTime';
 import { GRID_END, GRID_START } from './time';
 import type { AppData, Schedule, Session, Student } from './types';
 
@@ -165,10 +159,6 @@ describe('plannerLayers', () => {
 		expect(plannerLayers([ava, ben], [recess4, speech], 0)).toEqual([
 			{ start: 600, end: 645, scheduleIds: ['recess4'] }
 		]);
-		expect(protectedLayers([ava, ben], [recess4, speech], 0)).toEqual([
-			{ start: 600, end: 630, scheduleIds: ['speech'] }
-		]);
-		expect(protectedLayers([ben], [recess4, speech], 0)).toEqual([]);
 	});
 });
 

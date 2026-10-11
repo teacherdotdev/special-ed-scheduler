@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { union, type Interval } from '$lib/domain/intervals';
+	import { SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { DAYS, GRID_END, GRID_START } from '$lib/domain/time';
 	import type { Schedule } from '$lib/domain/types';
 
@@ -13,7 +14,7 @@
 
 	/**
 	 * The Schedule's marked time, as drawn in its editor: the time it takes away,
-	 * or for Protected Time (outlined), the time it keeps free.
+	 * or for Protected Time, the time it keeps free.
 	 */
 	const marked = $derived(
 		DAYS.map((d) =>
@@ -44,10 +45,8 @@
 				width={Math.max(1.5, x(end) - x(start))}
 				height={ROW}
 				rx="2"
-				fill={schedule.color}
-				fill-opacity={schedule.protected ? 0.3 : 0.75}
-				stroke={schedule.protected ? schedule.color : 'none'}
-				stroke-dasharray="2 1.5"
+				fill={SCHEDULE_COLOR}
+				opacity="0.75"
 			/>
 		{/each}
 	{/each}

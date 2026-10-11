@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { matchesAudience } from '$lib/domain/audience';
-	import { blockersFor, hasConflict, plannerLayers, protectedLayers } from '$lib/domain/freeTime';
+	import { blockersFor, hasConflict, plannerLayers } from '$lib/domain/freeTime';
 	import {
 		NO_PROVIDER_COLOR,
 		plannerSessions,
@@ -50,18 +50,7 @@
 			plannerLayers(chosen, data.schedules, d).map((l) => ({
 				start: l.start,
 				end: l.end,
-				colors: l.scheduleIds.map((id) => data.schedules.find((s) => s.id === id)!.color)
-			}))
-		)
-	);
-
-	/** Where Protected Time keeps time free for at least one selected Student. */
-	const outlines = $derived(
-		DAYS.map((d) =>
-			protectedLayers(chosen, data.schedules, d).map((l) => ({
-				start: l.start,
-				end: l.end,
-				colors: l.scheduleIds.map((id) => data.schedules.find((s) => s.id === id)!.color)
+				count: l.scheduleIds.length
 			}))
 		)
 	);
@@ -308,7 +297,6 @@
 				noun="Session"
 				variant="session"
 				{background}
-				{outlines}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -325,13 +313,11 @@
 			<span class="key"><span class="sw free"></span> Common Free Time</span>
 			{#each legend as { s, count } (s.id)}
 				<a class="key" href="/schedules/{s.id}" title="Edit {s.name}">
-					<span
-						class="sw"
-						class:protected={s.protected}
-						style:background={s.protected ? 'white' : `color-mix(in srgb, ${s.color} 42%, white)`}
-						style:border-color={s.color}
-					></span>
-					{#if s.protected}<ShieldCheck size={13} aria-label="Protected Time" />{/if}
+					{#if s.protected}
+						<ShieldCheck size={14} aria-label="Protected Time" />
+					{:else}
+						<span class="sw schedule"></span>
+					{/if}
 					{s.name}
 					<span class="muted">{count} of {chosen.length}</span>
 				</a>
@@ -433,8 +419,9 @@
 		border: 1px solid;
 		box-sizing: border-box;
 	}
-	.sw.protected {
-		border: 2px dashed;
+	.sw.schedule {
+		background: color-mix(in srgb, #30a46c 30%, white);
+		border-color: #30a46c;
 	}
 	.sw.free {
 		background: white;

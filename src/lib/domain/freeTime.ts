@@ -96,15 +96,6 @@ export function plannerLayers(students: Student[], schedules: Schedule[], day: D
 	return segment(taken);
 }
 
-/** Split a day into segments by which Protected Time applies to at least one selected Student. */
-export function protectedLayers(students: Student[], schedules: Schedule[], day: Day): Layer[] {
-	return segment(
-		schedules
-			.filter((s) => s.protected && students.some((st) => matchesAudience(st, s.audience)))
-			.map((s) => ({ id: s.id, intervals: intersect(WHOLE_DAY, spansOnDay(s.windows, day)) }))
-	);
-}
-
 function segment(taken: { id: string; intervals: Interval[] }[]): Layer[] {
 	const edges = new Set<number>();
 	for (const t of taken) for (const [s, e] of t.intervals) edges.add(s).add(e);

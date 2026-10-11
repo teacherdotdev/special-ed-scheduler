@@ -22,7 +22,8 @@
 	export interface BackgroundSegment {
 		start: Minute;
 		end: Minute;
-		colors: string[];
+		/** How many Schedules overlap here. */
+		count: number;
 	}
 
 	/**
@@ -54,6 +55,7 @@
 		CalendarMinus,
 		TriangleAlert
 	} from '@lucide/svelte';
+	import { SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import type { Attachment } from 'svelte/attachments';
 	import PropertyIcon from './PropertyIcon.svelte';
@@ -76,8 +78,6 @@
 		noun: string;
 		variant: 'window' | 'session';
 		background?: BackgroundSegment[][];
-		/** Time drawn as an outline over the background, e.g. Protected Time. */
-		outlines?: BackgroundSegment[][];
 		tooltip?: (day: Day, minute: Minute) => string[] | null;
 		/** Extra reason a geometrically mergeable selection can't merge (e.g. different Students). */
 		mergeBlocker?: (ids: string[]) => string | null;
@@ -104,7 +104,6 @@
 		noun,
 		variant,
 		background,
-		outlines,
 		tooltip,
 		mergeBlocker,
 		onselect,
@@ -625,25 +624,10 @@
 		closeMenu();
 	}
 
-	let trackWidth = $state(0);
-	const STRIPE = 7;
-
-	/**
-	 * Every striped zone shows its own window onto one grid-sized pattern, so the
-	 * diagonals run straight across day rows and between zones with different
-	 * color combinations. Every stripe is the same width, whatever the count.
-	 */
-	function stripes(colors: string[], day: Day, start: Minute) {
-		const soft = colors.map((c) => `color-mix(in srgb, ${c} 42%, white)`);
-		if (soft.length === 1) return { color: soft[0], image: 'none', size: 'auto', position: '0 0' };
-		const stops = soft.map((c, i) => `${c} ${i * STRIPE}px ${(i + 1) * STRIPE}px`).join(', ');
-		const left = (pct(start) / 100) * trackWidth;
-		return {
-			color: 'transparent',
-			image: `repeating-linear-gradient(135deg, ${stops})`,
-			size: `${trackWidth}px ${ROW_H * 5}px`,
-			position: `${-left}px ${-day * ROW_H}px`
-		};
+	/** One green, a shade darker for each further Schedule overlapping there. */
+	function shade(count: number) {
+		const strength = Math.min(30 + (count - 1) * 18, 84);
+		return `color-mix(in srgb, ${SCHEDULE_COLOR} ${strength}%, white)`;
 	}
 
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
@@ -733,7 +717,6 @@
 		<div
 			class="track"
 			bind:this={track}
-			bind:clientWidth={trackWidth}
 			style:height="{ROW_H * 5}px"
 			{onpointerdown}
 			{onpointermove}
@@ -749,32 +732,13 @@
 			{#if background}
 				{#each background as segs, d (d)}
 					{#each segs as seg (seg.start)}
-						{@const fill = stripes(seg.colors, d as Day, seg.start)}
 						<div
 							class="bg"
 							style:top="{d * ROW_H}px"
 							style:height="{ROW_H}px"
 							style:left="{pct(seg.start)}%"
 							style:width="{pct(seg.end) - pct(seg.start)}%"
-							style:background-color={fill.color}
-							style:background-image={fill.image}
-							style:background-size={fill.size}
-							style:background-position={fill.position}
-						></div>
-					{/each}
-				{/each}
-			{/if}
-
-			{#if outlines}
-				{#each outlines as segs, d (d)}
-					{#each segs as seg (seg.start)}
-						<div
-							class="outline"
-							style:top="{d * ROW_H}px"
-							style:height="{ROW_H}px"
-							style:left="{pct(seg.start)}%"
-							style:width="{pct(seg.end) - pct(seg.start)}%"
-							style:--c={seg.colors[0]}
+							style:background-color={shade(seg.count)}
 						></div>
 					{/each}
 				{/each}
@@ -989,13 +953,6 @@
 		position: absolute;
 		pointer-events: none;
 		opacity: 0.9;
-	}
-	.outline {
-		position: absolute;
-		box-sizing: border-box;
-		pointer-events: none;
-		border: 2px dashed var(--c);
-		border-radius: 4px;
 	}
 	.item {
 		position: absolute;

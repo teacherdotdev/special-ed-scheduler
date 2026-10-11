@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
 	import { audienceMembers, hasNoAudience } from '$lib/domain/audience';
-	import { PALETTE } from '$lib/domain/palette';
+	import { SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
 	import type { Day, Window } from '$lib/domain/types';
 	import ConditionsEditor from '$lib/components/ConditionsEditor.svelte';
@@ -26,7 +26,7 @@
 	let confirmingDelete = $state(false);
 	let grid: ReturnType<typeof TimeGrid> | undefined = $state();
 
-	const items = $derived((schedule?.windows ?? []).map((w) => ({ ...w, color: schedule!.color })));
+	const items = $derived((schedule?.windows ?? []).map((w) => ({ ...w, color: SCHEDULE_COLOR })));
 
 	function setWindows(windows: Window[]) {
 		if (schedule) store.setWindows(schedule.id, windows);
@@ -115,21 +115,6 @@
 						(s) => (s.name = e.currentTarget.value.trim() || s.name)
 					)}
 			/>
-
-			<section>
-				<h3>Color</h3>
-				<div class="palette">
-					{#each PALETTE as c (c)}
-						<button
-							class="swatch"
-							class:active={schedule.color === c}
-							style:background={c}
-							aria-label="Color {c}"
-							onclick={() => store.updateSchedule(schedule.id, (s) => (s.color = c))}
-						></button>
-					{/each}
-				</div>
-			</section>
 
 			<section>
 				<h3>Kind</h3>
@@ -287,22 +272,6 @@
 		letter-spacing: 0.04em;
 		color: var(--muted);
 		margin: 0 0 8px;
-	}
-	.palette {
-		display: grid;
-		grid-template-columns: repeat(6, 1fr);
-		gap: 6px;
-	}
-	.swatch {
-		aspect-ratio: 1;
-		border: none;
-		border-radius: 6px;
-		padding: 0;
-	}
-	.swatch.active {
-		box-shadow:
-			0 0 0 2px white,
-			0 0 0 4px var(--text);
 	}
 	.kind {
 		display: flex;

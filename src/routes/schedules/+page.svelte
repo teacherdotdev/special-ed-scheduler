@@ -13,6 +13,7 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
 	import ScheduleThumbnail from '$lib/components/ScheduleThumbnail.svelte';
+	import { SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { audienceMembers, describeAudience, hasNoAudience } from '$lib/domain/audience';
 	import { buildExport } from '$lib/domain/transfer';
 	import type { Schedule } from '$lib/domain/types';
@@ -70,7 +71,7 @@
 		<div class="cards">
 			{#each data.schedules as s (s.id)}
 				{@const members = audienceMembers(data.students, s.audience).length}
-				<div class="card" style:--c={s.color}>
+				<div class="card" style:--c={SCHEDULE_COLOR}>
 					<div class="top">
 						<span class="swatch"></span>
 						<!-- The link covers the whole card; the menu sits above it. -->
