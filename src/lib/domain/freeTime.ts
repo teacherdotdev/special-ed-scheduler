@@ -10,10 +10,25 @@ export function spansOnDay(spans: Span[], day: Day): Interval[] {
 	return union(spans.filter((s) => coversDay(s, day)).map((s) => [s.start, s.end] as Interval));
 }
 
-/** The time a Schedule takes away from its Students on a day. */
-export function takenBySchedule(schedule: Schedule, day: Day): Interval[] {
-	const marked = spansOnDay(schedule.windows, day);
-	return schedule.mode === 'deny' ? marked : subtract(WHOLE_DAY, marked);
+/**
+ * The time a Schedule takes away from a Student on a day: its marked time,
+ * less the Student's Protected Time. Protected Time itself takes nothing.
+ */
+export function takenBySchedule(schedule: Schedule, day: Day, kept: Interval[] = []): Interval[] {
+	if (schedule.protected) return [];
+	return subtract(spansOnDay(schedule.windows, day), kept);
+}
+
+/** The time a Student's Protected Time keeps free on a day, whatever else covers it. */
+export function protectedTime(student: Student, schedules: Schedule[], day: Day): Interval[] {
+	return intersect(
+		WHOLE_DAY,
+		union(
+			...schedulesFor(student, schedules)
+				.filter((s) => s.protected)
+				.map((s) => spansOnDay(s.windows, day))
+		)
+	);
 }
 
 export function schedulesFor(student: Student, schedules: Schedule[]): Schedule[] {
@@ -25,8 +40,8 @@ export function sessionsFor(studentId: string, sessions: Session[]): Session[] {
 }
 
 /**
- * Time inside every Allow Schedule and outside every Deny Schedule and
- * Session. A Student with no Allow Schedules is free all day.
+ * Time outside every Schedule, plus Protected Time, less Sessions. A Student
+ * with no Schedules is free all day.
  */
 export function freeTime(
 	student: Student,
@@ -35,18 +50,15 @@ export function freeTime(
 	options: { excludeSessionId?: string } = {}
 ): Interval[] {
 	const applicable = schedulesFor(student, data.schedules);
-	let free = WHOLE_DAY;
-	for (const s of applicable.filter((s) => s.mode === 'allow')) {
-		free = intersect(free, spansOnDay(s.windows, day));
-	}
-	const blocked = union(
-		...applicable.filter((s) => s.mode === 'deny').map((s) => spansOnDay(s.windows, day)),
-		spansOnDay(
-			sessionsFor(student.id, data.sessions).filter((s) => s.id !== options.excludeSessionId),
-			day
-		)
+	const busy = union(
+		...applicable.filter((s) => !s.protected).map((s) => spansOnDay(s.windows, day))
 	);
-	return subtract(free, blocked);
+	const free = union(subtract(WHOLE_DAY, busy), protectedTime(student, data.schedules, day));
+	const sessions = spansOnDay(
+		sessionsFor(student.id, data.sessions).filter((s) => s.id !== options.excludeSessionId),
+		day
+	);
+	return subtract(free, sessions);
 }
 
 export function commonFreeTime(
@@ -60,14 +72,40 @@ export function commonFreeTime(
 export interface Layer {
 	start: number;
 	end: number;
-	/** Schedules taking this time away from at least one selected Student, in Schedule order. */
+	/** Schedules covering this time for at least one selected Student, in Schedule order. */
 	scheduleIds: string[];
 }
 
-/** Split a day into segments by which Schedules cover each part, for the Planner. */
+/**
+ * Split a day into segments by which Schedules take time from at least one
+ * selected Student, for the Planner. A Schedule leaves a hole wherever every
+ * selected Student it applies to has Protected Time.
+ */
 export function plannerLayers(students: Student[], schedules: Schedule[], day: Day): Layer[] {
-	const relevant = schedules.filter((s) => students.some((st) => matchesAudience(st, s.audience)));
-	const taken = relevant.map((s) => ({ id: s.id, intervals: takenBySchedule(s, day) }));
+	const kept = new Map(students.map((st) => [st.id, protectedTime(st, schedules, day)]));
+	const taken = schedules
+		.filter((s) => !s.protected)
+		.map((s) => ({
+			id: s.id,
+			intervals: union(
+				...students
+					.filter((st) => matchesAudience(st, s.audience))
+					.map((st) => takenBySchedule(s, day, kept.get(st.id)))
+			)
+		}));
+	return segment(taken);
+}
+
+/** Split a day into segments by which Protected Time applies to at least one selected Student. */
+export function protectedLayers(students: Student[], schedules: Schedule[], day: Day): Layer[] {
+	return segment(
+		schedules
+			.filter((s) => s.protected && students.some((st) => matchesAudience(st, s.audience)))
+			.map((s) => ({ id: s.id, intervals: intersect(WHOLE_DAY, spansOnDay(s.windows, day)) }))
+	);
+}
+
+function segment(taken: { id: string; intervals: Interval[] }[]): Layer[] {
 	const edges = new Set<number>();
 	for (const t of taken) for (const [s, e] of t.intervals) edges.add(s).add(e);
 	const sorted = [...edges].sort((a, b) => a - b);
@@ -105,8 +143,9 @@ export function blockersFor(
 	options: { excludeSessionId?: string } = {}
 ): Blocker[] {
 	const out: Blocker[] = [];
+	const kept = protectedTime(student, data.schedules, day);
 	for (const s of schedulesFor(student, data.schedules)) {
-		if (overlaps(takenBySchedule(s, day), [range]))
+		if (overlaps(takenBySchedule(s, day, kept), [range]))
 			out.push({ label: s.name || 'Untitled schedule', kind: 'schedule', id: s.id });
 	}
 	for (const s of sessionsFor(student.id, data.sessions)) {

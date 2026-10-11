@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { audienceMembers } from './audience';
 import { applyImport, buildExport, parseTransferFile, planImport, TransferError } from './transfer';
+import { GRID_END, GRID_START } from './time';
 import { NAME_PROPERTY_ID, type AppData } from './types';
 
 function ids(prefix: string) {
@@ -24,7 +25,7 @@ function source(): AppData {
 				id: 'school',
 				name: 'School Hours',
 				color: '#111',
-				mode: 'allow',
+				protected: false,
 				audience: { kind: 'everyone', conditions: [] },
 				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855 }]
 			},
@@ -32,7 +33,7 @@ function source(): AppData {
 				id: 'recess',
 				name: '4th Grade Recess',
 				color: '#222',
-				mode: 'deny',
+				protected: false,
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }]
@@ -243,7 +244,7 @@ describe('older files', () => {
 });
 
 describe('older Schedule modes', () => {
-	it('reads Availability/Blocking as Allow/Deny', () => {
+	it('turns Allow/Availability into Schedules over the rest of the day, keeping Deny/Blocking', () => {
 		const file = parseTransferFile(
 			JSON.stringify({
 				app: 'service-scheduler',
@@ -255,7 +256,25 @@ describe('older Schedule modes', () => {
 				]
 			})
 		);
-		expect(file.schedules?.map((s) => s.mode)).toEqual(['allow', 'deny']);
+		const [school, recess] = file.schedules!;
+		expect(school.name).toBe('School Hours');
+		expect(
+			school.windows.map(({ startDay, endDay, start, end }) => [startDay, endDay, start, end])
+		).toEqual([
+			[0, 4, GRID_START, 540],
+			[0, 4, 855, GRID_END]
+		]);
+		expect(recess.windows).toEqual(source().schedules[1].windows);
+		expect(file.schedules!.every((s) => s.protected === false && !('mode' in s))).toBe(true);
+	});
+
+	it('carries Protected Time through an Export', () => {
+		const data = source();
+		data.schedules[1].protected = true;
+		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
+		const target = source();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
+		expect(target.schedules.at(-1)!.protected).toBe(true);
 	});
 });
 

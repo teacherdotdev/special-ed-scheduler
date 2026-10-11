@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, GraduationCap, Plus, User, X } from '@lucide/svelte';
+	import { GraduationCap, Plus, User } from '@lucide/svelte';
 	import DayStrip from './DayStrip.svelte';
 	import {
 		FIFTH,
@@ -7,7 +7,6 @@
 		SCHOOL,
 		SESSION,
 		STUDENTS,
-		blocked,
 		formatHour,
 		type SampleSchedule
 	} from './sample';
@@ -19,7 +18,7 @@
 	 */
 	let { step }: { step: 'caseload' | 'properties' | 'schedules' | 'combine' } = $props();
 
-	const layer = (s: SampleSchedule) => ({ color: s.color, spans: blocked(s) });
+	const layer = (s: SampleSchedule) => ({ color: s.color, spans: s.windows });
 	const hours = [8, 10, 12, 14].map((h) => h * 60);
 	const pct = (m: number) => ((m - 8 * 60) / (7 * 60)) * 100;
 </script>
@@ -63,9 +62,6 @@
 					<div class="card-top">
 						<span class="swatch"></span>
 						<strong>{s.name}</strong>
-						<span class="mode {s.mode}">
-							{#if s.mode === 'allow'}<Check size={11} /> Allow{:else}<X size={11} /> Deny{/if}
-						</span>
 					</div>
 					<div class="audience">{s.audience}</div>
 					<div class="windows">
@@ -224,20 +220,6 @@
 		height: 10px;
 		border-radius: 3px;
 		background: var(--c);
-	}
-	.mode {
-		margin-left: auto;
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		font-size: 11px;
-		font-weight: 600;
-	}
-	.mode.allow {
-		color: #1f7a4d;
-	}
-	.mode.deny {
-		color: #b4232a;
 	}
 	.audience {
 		margin: 3px 0 8px;

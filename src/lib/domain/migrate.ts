@@ -1,5 +1,8 @@
+import { spansOnDay } from './freeTime';
+import { subtract } from './intervals';
 import { defaultIcon, ensureOptions } from './options';
 import { RETIRED_COLORS } from './palette';
+import { DAYS, GRID_END, GRID_START } from './time';
 import type { AppData, Property, Schedule, Session, Student, Window } from './types';
 
 /** Select Properties were called Text before; older saves and files still say so. */
@@ -17,16 +20,41 @@ export function migrateProperties(properties: Property[]): Property[] {
 	});
 }
 
-/** Allow and Deny were called Availability and Blocking before; Everyone Audiences had no Conditions. */
-export function migrateSchedules(schedules: Schedule[]): Schedule[] {
-	const renamed: Record<string, Schedule['mode']> = { availability: 'allow', blocking: 'deny' };
-	return schedules.map((s) => ({
-		...s,
-		mode: renamed[s.mode] ?? s.mode,
-		color: RETIRED_COLORS[s.color] ?? s.color,
-		// Everyone Audiences used to carry no Conditions.
-		audience: { ...s.audience, conditions: s.audience.conditions ?? [] }
-	}));
+type LegacySchedule = Schedule & { mode?: string };
+
+/**
+ * Schedules used to be Allow (only the marked time is open) or Deny (the marked
+ * time is taken), and before that Availability or Blocking. An Allow Schedule
+ * becomes an ordinary Schedule over the rest of the day, so Free Time is
+ * unchanged; see ADR 0003. Everyone Audiences used to carry no Conditions.
+ */
+export function migrateSchedules(
+	schedules: Schedule[],
+	newId: () => string = () => crypto.randomUUID()
+): Schedule[] {
+	return (schedules as LegacySchedule[]).map(({ mode, ...s }) => {
+		const allow = mode === 'allow' || mode === 'availability';
+		return {
+			...s,
+			protected: s.protected ?? false,
+			windows: allow ? invertWindows(s.windows, newId) : s.windows,
+			color: RETIRED_COLORS[s.color] ?? s.color,
+			audience: { ...s.audience, conditions: s.audience.conditions ?? [] }
+		};
+	});
+}
+
+/** The time Windows leave open on each day, as Windows, joining identical times on neighbouring days. */
+export function invertWindows(windows: Window[], newId: () => string): Window[] {
+	const out: Window[] = [];
+	for (const day of DAYS) {
+		for (const [start, end] of subtract([[GRID_START, GRID_END]], spansOnDay(windows, day))) {
+			const prev = out.find((w) => w.start === start && w.end === end && w.endDay === day - 1);
+			if (prev) prev.endDay = day;
+			else out.push({ id: newId(), startDay: day, endDay: day, start, end });
+		}
+	}
+	return out;
 }
 
 /**

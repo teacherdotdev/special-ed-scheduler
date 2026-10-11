@@ -58,14 +58,15 @@ export interface Span {
 
 export type Window = Span;
 
-/** Allow: Students can only be seen in the marked time. Deny: they can't be seen in it. */
-export type ScheduleMode = 'allow' | 'deny';
-
 export interface Schedule {
 	id: string;
 	name: string;
 	color: string;
-	mode: ScheduleMode;
+	/**
+	 * Protected Time keeps its marked time free for its Students over every other
+	 * Schedule. Otherwise the marked time is when its Students can't be seen.
+	 */
+	protected: boolean;
 	audience: Audience;
 	windows: Window[];
 }

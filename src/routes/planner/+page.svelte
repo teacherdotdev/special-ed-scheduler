@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { matchesAudience } from '$lib/domain/audience';
-	import { blockersFor, hasConflict, plannerLayers } from '$lib/domain/freeTime';
+	import { blockersFor, hasConflict, plannerLayers, protectedLayers } from '$lib/domain/freeTime';
 	import {
 		NO_PROVIDER_COLOR,
 		plannerSessions,
@@ -10,7 +10,7 @@
 	import { applySpanAction, eraseFromSpan, replaceSpan } from '$lib/domain/spans';
 	import { DAYS, SNAP } from '$lib/domain/time';
 	import type { Day, Minute, Session } from '$lib/domain/types';
-	import { CalendarPlus, Printer, UsersRound } from '@lucide/svelte';
+	import { CalendarPlus, Printer, ShieldCheck, UsersRound } from '@lucide/svelte';
 	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import { downloadText } from '$lib/components/download';
 	import { buildIcs, firstMonday } from '$lib/domain/ics';
@@ -48,6 +48,17 @@
 	const background = $derived(
 		DAYS.map((d) =>
 			plannerLayers(chosen, data.schedules, d).map((l) => ({
+				start: l.start,
+				end: l.end,
+				colors: l.scheduleIds.map((id) => data.schedules.find((s) => s.id === id)!.color)
+			}))
+		)
+	);
+
+	/** Where Protected Time keeps time free for at least one selected Student. */
+	const outlines = $derived(
+		DAYS.map((d) =>
+			protectedLayers(chosen, data.schedules, d).map((l) => ({
 				start: l.start,
 				end: l.end,
 				colors: l.scheduleIds.map((id) => data.schedules.find((s) => s.id === id)!.color)
@@ -297,6 +308,7 @@
 				noun="Session"
 				variant="session"
 				{background}
+				{outlines}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -315,9 +327,11 @@
 				<a class="key" href="/schedules/{s.id}" title="Edit {s.name}">
 					<span
 						class="sw"
-						style:background="color-mix(in srgb, {s.color} 42%, white)"
+						class:protected={s.protected}
+						style:background={s.protected ? 'white' : `color-mix(in srgb, ${s.color} 42%, white)`}
 						style:border-color={s.color}
 					></span>
+					{#if s.protected}<ShieldCheck size={13} aria-label="Protected Time" />{/if}
 					{s.name}
 					<span class="muted">{count} of {chosen.length}</span>
 				</a>
@@ -418,6 +432,9 @@
 		border-radius: 3px;
 		border: 1px solid;
 		box-sizing: border-box;
+	}
+	.sw.protected {
+		border: 2px dashed;
 	}
 	.sw.free {
 		background: white;

@@ -12,8 +12,8 @@
 	const x = (m: number) => ((m - GRID_START) / (GRID_END - GRID_START)) * W;
 
 	/**
-	 * Always drawn as the time the Schedule leaves open, so a Deny Schedule shows
-	 * its inverse: the whole day minus its Windows.
+	 * Always drawn as the time the Schedule leaves open: the whole day minus its
+	 * Windows, or for Protected Time, the Windows it keeps free.
 	 */
 	const open = $derived(
 		DAYS.map((d) => {
@@ -22,7 +22,7 @@
 					.filter((w) => w.startDay <= d && d <= w.endDay)
 					.map((w) => [w.start, w.end] as Interval)
 			);
-			return schedule.mode === 'allow' ? windows : subtract([[GRID_START, GRID_END]], windows);
+			return schedule.protected ? windows : subtract([[GRID_START, GRID_END]], windows);
 		})
 	);
 </script>

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Check, Trash2, TriangleAlert, X } from '@lucide/svelte';
+	import { ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
 	import { audienceMembers, hasNoAudience } from '$lib/domain/audience';
 	import { PALETTE } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
-	import type { Day, ScheduleMode, Window } from '$lib/domain/types';
+	import type { Day, Window } from '$lib/domain/types';
 	import ConditionsEditor from '$lib/components/ConditionsEditor.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import TimeGrid, {
@@ -74,8 +75,9 @@
 		selectedIds = [keep];
 	}
 
-	function setMode(mode: ScheduleMode) {
-		store.updateSchedule(schedule!.id, (s) => (s.mode = mode));
+	/** Switching keeps the Windows exactly as drawn. */
+	function setProtected(on: boolean) {
+		store.updateSchedule(schedule!.id, (s) => (s.protected = on));
 	}
 
 	function setEveryone(everyone: boolean) {
@@ -130,26 +132,25 @@
 			</section>
 
 			<section>
-				<h3>Mode</h3>
-				<div class="segmented">
-					<button
-						class="allow"
-						class:active={schedule.mode === 'allow'}
-						onclick={() => setMode('allow')}
-					>
-						<Check size={15} /> Allow
-					</button>
-					<button
-						class="deny"
-						class:active={schedule.mode === 'deny'}
-						onclick={() => setMode('deny')}
-					>
-						<X size={15} /> Deny
-					</button>
+				<h3>Kind</h3>
+				<div class="kind">
+					<label class="switch">
+						<input
+							type="checkbox"
+							role="switch"
+							checked={schedule.protected}
+							onchange={(e) => setProtected(e.currentTarget.checked)}
+						/>
+						<ShieldCheck size={15} /> Protected Time
+					</label>
+					<InfoTip
+						label="What is Protected Time?"
+						text="Protected Time keeps its marked time free for its Students no matter which other Schedules cover it, like punching a hole through them all. It never frees time already taken by a Session."
+					/>
 				</div>
 				<p class="muted help">
-					{schedule.mode === 'allow'
-						? 'Students can only be seen during the marked time.'
+					{schedule.protected
+						? 'The marked time stays free for these Students over every other Schedule.'
 						: 'Students can’t be seen during the marked time.'}
 				</p>
 			</section>
@@ -303,31 +304,44 @@
 			0 0 0 2px white,
 			0 0 0 4px var(--text);
 	}
-	.segmented {
-		display: flex;
-		background: var(--surface-2);
-		border-radius: 8px;
-		padding: 2px;
-	}
-	.segmented button {
-		flex: 1;
+	.kind {
 		display: flex;
 		align-items: center;
-		justify-content: center;
-		gap: 5px;
-		border: none;
-		background: none;
+		gap: 4px;
 	}
-	.segmented button.allow.active {
-		color: #1f7a4d;
+	.switch {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
-	.segmented button.deny.active {
-		color: #b4232a;
+	.switch input {
+		appearance: none;
+		width: 28px;
+		height: 16px;
+		margin: 0 2px 0 0;
+		border-radius: 8px;
+		background: var(--line);
+		position: relative;
+		transition: background 0.12s;
+		flex: none;
 	}
-	.segmented button.active {
+	.switch input::after {
+		content: '';
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
 		background: white;
-		box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
-		font-weight: 600;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+		transition: transform 0.12s;
+	}
+	.switch input:checked {
+		background: var(--accent);
+	}
+	.switch input:checked::after {
+		transform: translateX(12px);
 	}
 	.help {
 		font-size: 12px;

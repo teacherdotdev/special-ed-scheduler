@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { dropEmptyValues, repairSpans } from './migrate';
-import type { AppData } from './types';
+import { freeTime } from './freeTime';
+import { intersect, subtract, union, type Interval } from './intervals';
+import { dropEmptyValues, migrateSchedules, repairSpans } from './migrate';
+import { GRID_END, GRID_START } from './time';
+import type { AppData, Day, Schedule, Student } from './types';
 
 describe('repairSpans', () => {
 	it('gives repeated Window ids fresh ones and drops display fields', () => {
@@ -36,5 +39,92 @@ describe('dropEmptyValues', () => {
 		const students = [{ id: 'a', name: 'Ava', values: { sv: [' ', ''], g: '4th', ot: ['OT'] } }];
 		dropEmptyValues(students);
 		expect(students[0].values).toEqual({ g: '4th', ot: ['OT'] });
+	});
+});
+
+/** Free Time as it was worked out before Allow and Deny were retired. */
+function legacyFreeTime(schedules: (Schedule & { mode: string })[], day: Day): Interval[] {
+	const on = (s: Schedule) =>
+		union(
+			s.windows
+				.filter((w) => w.startDay <= day && day <= w.endDay)
+				.map((w) => [w.start, w.end] as Interval)
+		);
+	let free: Interval[] = [[GRID_START, GRID_END]];
+	for (const s of schedules.filter((s) => s.mode === 'allow')) free = intersect(free, on(s));
+	return subtract(free, union(...schedules.filter((s) => s.mode === 'deny').map(on)));
+}
+
+describe('migrateSchedules', () => {
+	const everyone = { kind: 'everyone' as const, conditions: [] };
+	const legacy = (id: string, mode: string, windows: [number, number, number, number][]) =>
+		({
+			id,
+			name: id,
+			color: '#000',
+			mode,
+			audience: everyone,
+			windows: windows.map(([startDay, endDay, start, end], i) => ({
+				id: `${id}${i}`,
+				startDay,
+				endDay,
+				start,
+				end
+			}))
+		}) as unknown as Schedule & { mode: string };
+	const ava: Student = { id: 'a', name: 'Ava', values: {} };
+
+	const cases = {
+		'an Allow for Everyone': [legacy('school', 'allow', [[0, 4, 540, 855]])],
+		'several Allows intersecting': [
+			legacy('school', 'allow', [[0, 4, 540, 855]]),
+			legacy('building', 'allow', [
+				[0, 1, 480, 600],
+				[3, 3, 700, 900]
+			])
+		],
+		'an Allow and a Deny': [
+			legacy('school', 'allow', [
+				[0, 3, 540, 855],
+				[4, 4, 540, 720]
+			]),
+			legacy('recess', 'deny', [[0, 4, 600, 645]])
+		]
+	};
+
+	for (const [name, schedules] of Object.entries(cases)) {
+		it(`keeps Free Time the same for ${name}`, () => {
+			let n = 0;
+			const migrated = migrateSchedules(structuredClone(schedules), () => `n${++n}`);
+			for (const day of [0, 1, 2, 3, 4] as Day[])
+				expect(freeTime(ava, { schedules: migrated, sessions: [] }, day)).toEqual(
+					legacyFreeTime(schedules, day)
+				);
+		});
+	}
+
+	it('inverts an Allow Schedule, keeping its name and joining identical days', () => {
+		let n = 0;
+		const [s] = migrateSchedules(
+			[legacy('School Hours', 'availability', [[0, 4, 540, 855]])],
+			() => `n${++n}`
+		);
+		expect(s).not.toHaveProperty('mode');
+		expect(s.name).toBe('School Hours');
+		expect(s.protected).toBe(false);
+		expect(s.windows).toEqual([
+			{ id: 'n1', startDay: 0, endDay: 4, start: GRID_START, end: 540 },
+			{ id: 'n2', startDay: 0, endDay: 4, start: 855, end: GRID_END }
+		]);
+	});
+
+	it('keeps Deny and Blocking Schedules as they are', () => {
+		const [deny, blocking] = migrateSchedules([
+			legacy('recess', 'deny', [[0, 4, 600, 645]]),
+			legacy('lunch', 'blocking', [[0, 4, 660, 690]])
+		]);
+		expect(deny.windows).toEqual([{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645 }]);
+		expect(blocking.protected).toBe(false);
+		expect(blocking).not.toHaveProperty('mode');
 	});
 });

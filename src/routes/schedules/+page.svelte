@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Ellipsis, FileDown, FileUp, Plus, Trash2, TriangleAlert } from '@lucide/svelte';
+	import {
+		Ellipsis,
+		FileDown,
+		FileUp,
+		Plus,
+		ShieldCheck,
+		Trash2,
+		TriangleAlert
+	} from '@lucide/svelte';
 	import { downloadJson } from '$lib/components/download';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
@@ -54,8 +62,8 @@
 		<div class="empty">
 			<p>No Schedules yet.</p>
 			<p class="muted">
-				Start with an <strong>Allow</strong> Schedule like School Hours for Everyone, then layer
-				<strong>Deny</strong> Schedules like recess and lunch on top.
+				Draw each Schedule as the time Students can’t be seen: before and after school for Everyone,
+				then recess and lunch for the grades they apply to.
 			</p>
 		</div>
 	{:else}
@@ -67,6 +75,11 @@
 						<span class="swatch"></span>
 						<!-- The link covers the whole card; the menu sits above it. -->
 						<a class="open" href="/schedules/{s.id}">{s.name}</a>
+						{#if s.protected}
+							<span class="protected" title="Protected Time" aria-label="Protected Time">
+								<ShieldCheck size={15} />
+							</span>
+						{/if}
 						<div class="more">
 							<Popover
 								align="right"
@@ -238,6 +251,11 @@
 	}
 	.menu .danger {
 		color: var(--danger);
+	}
+	.protected {
+		display: inline-flex;
+		flex: none;
+		color: var(--muted);
 	}
 	.swatch {
 		width: 12px;

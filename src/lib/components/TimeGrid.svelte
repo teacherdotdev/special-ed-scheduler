@@ -76,6 +76,8 @@
 		noun: string;
 		variant: 'window' | 'session';
 		background?: BackgroundSegment[][];
+		/** Time drawn as an outline over the background, e.g. Protected Time. */
+		outlines?: BackgroundSegment[][];
 		tooltip?: (day: Day, minute: Minute) => string[] | null;
 		/** Extra reason a geometrically mergeable selection can't merge (e.g. different Students). */
 		mergeBlocker?: (ids: string[]) => string | null;
@@ -102,6 +104,7 @@
 		noun,
 		variant,
 		background,
+		outlines,
 		tooltip,
 		mergeBlocker,
 		onselect,
@@ -762,6 +765,21 @@
 				{/each}
 			{/if}
 
+			{#if outlines}
+				{#each outlines as segs, d (d)}
+					{#each segs as seg (seg.start)}
+						<div
+							class="outline"
+							style:top="{d * ROW_H}px"
+							style:height="{ROW_H}px"
+							style:left="{pct(seg.start)}%"
+							style:width="{pct(seg.end) - pct(seg.start)}%"
+							style:--c={seg.colors[0]}
+						></div>
+					{/each}
+				{/each}
+			{/if}
+
 			{#each shown as item (item.id)}
 				{@const box = place(item)}
 				{@const isSelected = selected.has(item.id) && !item.look}
@@ -971,6 +989,13 @@
 		position: absolute;
 		pointer-events: none;
 		opacity: 0.9;
+	}
+	.outline {
+		position: absolute;
+		box-sizing: border-box;
+		pointer-events: none;
+		border: 2px dashed var(--c);
+		border-radius: 4px;
 	}
 	.item {
 		position: absolute;

@@ -333,7 +333,7 @@ class Store {
 				id,
 				name: 'Untitled schedule',
 				color: nextColor(d.schedules.map((s) => s.color)),
-				mode: 'deny',
+				protected: false,
 				audience: { kind: 'conditions', conditions: [] },
 				windows: []
 			})

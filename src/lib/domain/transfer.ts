@@ -164,7 +164,7 @@ export function applyImport(
 			id: newId(),
 			name: s.name,
 			color: s.color,
-			mode: s.mode,
+			protected: s.protected,
 			audience,
 			windows: s.windows.map((w) => ({ ...w, id: newId() }))
 		});
