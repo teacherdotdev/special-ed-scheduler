@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
 	import { audienceMembers, hasNoAudience } from '$lib/domain/audience';
-	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { scheduleColor } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
 	import type { Day, Window } from '$lib/domain/types';
 	import ConditionsEditor from '$lib/components/ConditionsEditor.svelte';
@@ -26,7 +26,13 @@
 	let confirmingDelete = $state(false);
 	let grid: ReturnType<typeof TimeGrid> | undefined = $state();
 
-	const items = $derived((schedule?.windows ?? []).map((w) => ({ ...w, color: SCHEDULE_COLOR })));
+	const items = $derived(
+		(schedule?.windows ?? []).map((w) => ({
+			...w,
+			color: scheduleColor(schedule!),
+			dashed: schedule!.protected
+		}))
+	);
 
 	function setWindows(windows: Window[]) {
 		if (schedule) store.setWindows(schedule.id, windows);

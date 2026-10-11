@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { union, type Interval } from '$lib/domain/intervals';
-	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { scheduleColor } from '$lib/domain/palette';
 	import { DAYS, GRID_END, GRID_START } from '$lib/domain/time';
 	import type { Schedule } from '$lib/domain/types';
 
 	let { schedule }: { schedule: Schedule } = $props();
+
+	const color = $derived(scheduleColor(schedule));
 
 	const W = 110;
 	const ROW = 9;
@@ -45,8 +47,10 @@
 				width={Math.max(1.5, x(end) - x(start))}
 				height={ROW}
 				rx="2"
-				fill={SCHEDULE_COLOR}
-				opacity="0.75"
+				fill={color}
+				fill-opacity={schedule.protected ? 0.15 : 0.75}
+				stroke={schedule.protected ? color : 'none'}
+				stroke-dasharray="2 1.5"
 			/>
 		{/each}
 	{/each}

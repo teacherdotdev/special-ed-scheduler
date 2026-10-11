@@ -15,6 +15,8 @@
 		icons?: string[];
 		/** Drawn faded, as context rather than the focus. */
 		muted?: boolean;
+		/** Drawn with a dashed border, e.g. a Window of Protected Time. */
+		dashed?: boolean;
 		/** One line each beneath the subtitle, e.g. a Session's Students with their details. */
 		lines?: { name: string; details: string[] }[];
 	}
@@ -56,7 +58,7 @@
 		TriangleAlert
 	} from '@lucide/svelte';
 	import type { Block } from '$lib/domain/freeTime';
-	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { PROTECTED_COLOR, SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import type { Attachment } from 'svelte/attachments';
 	import PropertyIcon from './PropertyIcon.svelte';
@@ -755,7 +757,8 @@
 					style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
 					style:left="{pct(block.start)}%"
 					style:width="{pct(block.end) - pct(block.start)}%"
-					style:border-color={SCHEDULE_COLOR}
+					style:border-color={PROTECTED_COLOR}
+					style:background-color="color-mix(in srgb, {PROTECTED_COLOR} 10%, transparent)"
 				></div>
 			{/each}
 
@@ -772,6 +775,7 @@
 					class:added={item.look === 'added'}
 					class:warning={item.warning}
 					class:muted={item.muted}
+					class:dashed={item.dashed}
 					data-item={item.id}
 					style:--c={item.color}
 					style:left="{pct(item.start)}%"
@@ -995,6 +999,10 @@
 		border: 1px solid color-mix(in srgb, var(--c) 60%, white);
 		border-left: 4px solid var(--c);
 		color: #1f2328;
+	}
+	.item.window.dashed {
+		background: color-mix(in srgb, var(--c) 10%, white);
+		border: 2px dashed var(--c);
 	}
 	.item.session {
 		background: #273142;
