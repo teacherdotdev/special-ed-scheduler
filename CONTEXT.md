@@ -37,16 +37,12 @@ _Avoid_: Tag, choice, badge
 ### Schedules
 
 **Schedule**:
-A named, colored weekly layer of time that applies to some Students and constrains when they can receive services.
-_Avoid_: Calendar, layer
+A named, colored weekly layer of time that applies to some Students; its marked time is when they can't be seen (e.g. Recess, Outside School Hours). Every Schedule works this way except Protected Time.
+_Avoid_: Calendar, layer, Allow Schedule, Deny Schedule, blocking schedule
 
-**Allow Schedule**:
-A Schedule whose marked time is the only time its Students can be seen (e.g. School Hours).
-_Avoid_: Availability schedule, include schedule
-
-**Deny Schedule**:
-A Schedule whose marked time is when its Students cannot be seen (e.g. Recess).
-_Avoid_: Blocking schedule, exclude schedule, busy
+**Protected Time**:
+A kind of Schedule whose marked time stays free for its Students no matter which other Schedules cover it (e.g. a speech block that must never be lost to an assembly). It never frees time taken by Sessions.
+_Avoid_: Override, Allow Schedule, exception, opening
 
 **Window**:
 One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Windows in the same Schedule may overlap; overlapping time counts once.
@@ -75,7 +71,7 @@ _Avoid_: Calendar week
 ### Planning
 
 **Free Time**:
-For one Student, the time inside every one of their Allow Schedules and outside all of their Deny Schedules and Sessions.
+For one Student, the time outside all of their Schedules, plus their Protected Time, less their Sessions.
 _Avoid_: Open time, availability
 
 **Common Free Time**:

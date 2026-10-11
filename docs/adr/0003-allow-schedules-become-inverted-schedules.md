@@ -1,0 +1,5 @@
+# Allow Schedules are converted to inverted Schedules, not Protected Time
+
+Schedules used to be Allow (marked time is the only time Students can be seen) or Deny (marked time is when they can't). Allow added no expressive power, since an Allow Schedule over some time is the same as a Deny Schedule over the rest of the day, and having two modes confused people. So every Schedule now marks busy time, and the Allow name went to a new idea, Protected Time, which keeps its time free over all other Schedules.
+
+Existing Allow Schedules, in saved data, Exports and Backups, are converted once into ordinary Schedules covering the inverse of their marked time. They keep their names, so the Provider can rename them (e.g. "School Hours" now marks the time outside school hours). That leaves every Student's Free Time unchanged. Converting them to Protected Time would have looked like a natural rename, but it changes meaning: a "School Hours" Allow Schedule turned into Protected Time would make 8:00–3:00 free over Recess and Lunch. The conversion can't be undone automatically. Someone who wants a Schedule back the old way has to redraw it.
