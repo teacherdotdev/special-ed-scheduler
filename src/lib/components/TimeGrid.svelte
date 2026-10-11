@@ -55,6 +55,7 @@
 		CalendarMinus,
 		TriangleAlert
 	} from '@lucide/svelte';
+	import type { Block } from '$lib/domain/freeTime';
 	import { SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import type { Attachment } from 'svelte/attachments';
@@ -78,6 +79,8 @@
 		noun: string;
 		variant: 'window' | 'session';
 		background?: BackgroundSegment[][];
+		/** Time outlined as always free, e.g. Protected Time; stacked days come as one block. */
+		outlines?: Block[];
 		tooltip?: (day: Day, minute: Minute) => string[] | null;
 		/** Extra reason a geometrically mergeable selection can't merge (e.g. different Students). */
 		mergeBlocker?: (ids: string[]) => string | null;
@@ -104,6 +107,7 @@
 		noun,
 		variant,
 		background,
+		outlines = [],
 		tooltip,
 		mergeBlocker,
 		onselect,
@@ -744,6 +748,17 @@
 				{/each}
 			{/if}
 
+			{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
+				<div
+					class="outline"
+					style:top="{block.startDay * ROW_H}px"
+					style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
+					style:left="{pct(block.start)}%"
+					style:width="{pct(block.end) - pct(block.start)}%"
+					style:border-color={SCHEDULE_COLOR}
+				></div>
+			{/each}
+
 			{#each shown as item (item.id)}
 				{@const box = place(item)}
 				{@const isSelected = selected.has(item.id) && !item.look}
@@ -948,6 +963,13 @@
 	}
 	.row:first-child {
 		border-top: none;
+	}
+	.outline {
+		position: absolute;
+		box-sizing: border-box;
+		pointer-events: none;
+		border: 2px dashed;
+		border-radius: 4px;
 	}
 	.bg {
 		position: absolute;
