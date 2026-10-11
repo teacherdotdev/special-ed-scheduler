@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { subtract, union, type Interval } from '$lib/domain/intervals';
+	import { union, type Interval } from '$lib/domain/intervals';
 	import { DAYS, GRID_END, GRID_START } from '$lib/domain/time';
 	import type { Schedule } from '$lib/domain/types';
 
@@ -12,18 +12,17 @@
 	const x = (m: number) => ((m - GRID_START) / (GRID_END - GRID_START)) * W;
 
 	/**
-	 * Always drawn as the time the Schedule leaves open: the whole day minus its
-	 * Windows, or for Protected Time, the Windows it keeps free.
+	 * The Schedule's marked time, as drawn in its editor: the time it takes away,
+	 * or for Protected Time (outlined), the time it keeps free.
 	 */
-	const open = $derived(
-		DAYS.map((d) => {
-			const windows = union(
+	const marked = $derived(
+		DAYS.map((d) =>
+			union(
 				schedule.windows
 					.filter((w) => w.startDay <= d && d <= w.endDay)
 					.map((w) => [w.start, w.end] as Interval)
-			);
-			return schedule.protected ? windows : subtract([[GRID_START, GRID_END]], windows);
-		})
+			)
+		)
 	);
 </script>
 
@@ -32,11 +31,13 @@
 	height={H}
 	viewBox="0 0 {W} {H}"
 	role="img"
-	aria-label="Week preview of when {schedule.name} leaves time open"
+	aria-label="Week preview of when {schedule.name} {schedule.protected
+		? 'keeps time free'
+		: 'blocks time'}"
 >
 	{#each DAYS as d (d)}
 		<rect x="0" y={d * (ROW + GAP)} width={W} height={ROW} rx="2" fill="#f1f2f4" />
-		{#each open[d] as [start, end] (start)}
+		{#each marked[d] as [start, end] (start)}
 			<rect
 				x={x(start)}
 				y={d * (ROW + GAP)}
@@ -44,7 +45,9 @@
 				height={ROW}
 				rx="2"
 				fill={schedule.color}
-				opacity="0.75"
+				fill-opacity={schedule.protected ? 0.3 : 0.75}
+				stroke={schedule.protected ? schedule.color : 'none'}
+				stroke-dasharray="2 1.5"
 			/>
 		{/each}
 	{/each}
