@@ -18,7 +18,7 @@
 	import { applySpanAction, eraseFromSpan, replaceSpan } from '$lib/domain/spans';
 	import { DAYS, SNAP } from '$lib/domain/time';
 	import type { Day, Minute, Session } from '$lib/domain/types';
-	import { CalendarPlus, Printer, ShieldCheck, UsersRound } from '@lucide/svelte';
+	import { CalendarPlus, Printer, UsersRound } from '@lucide/svelte';
 	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import { downloadText } from '$lib/components/download';
 	import { buildIcs, firstMonday } from '$lib/domain/ics';
@@ -46,12 +46,6 @@
 	const data = $derived(store.data);
 	const nameOf = $derived(new Map(data.students.map((s) => [s.id, s.name])));
 	const chosen = $derived(data.students.filter((s) => plannerUi.selected.includes(s.id)));
-
-	const legend = $derived(
-		data.schedules
-			.map((s) => ({ s, count: chosen.filter((st) => matchesAudience(st, s.audience)).length }))
-			.filter((x) => x.count > 0)
-	);
 
 	const background = $derived(
 		DAYS.map((d) =>
@@ -334,28 +328,14 @@
 		</div>
 		<div class="legend">
 			<span class="key"><span class="sw free"></span> Common Free Time</span>
-			{#each legend as { s, count } (s.id)}
-				<a class="key" href="/schedules/{s.id}" title="Edit {s.name}">
-					{#if s.protected}
-						<span class="sw protected"></span>
-						<ShieldCheck size={14} aria-label="Protected Time" />
-					{:else}
-						<span class="sw schedule"></span>
-					{/if}
-					{s.name}
-					<span class="muted">{count} of {chosen.length}</span>
-				</a>
-			{/each}
-			{#if focused}
-				<span class="key">
-					<span class="sw session" style:border-left-color={focused.color}></span>
-					{focused.name}’s Sessions
-				</span>
-				{#if items.some((i) => i.muted)}
-					<span class="key"><span class="sw session muted"></span> Other Providers’ Sessions</span>
-				{/if}
-			{:else}
-				<span class="key"><span class="sw session"></span> Session</span>
+			<span class="key"><span class="sw schedule"></span> Busy</span>
+			<span class="key"><span class="sw protected"></span> Protected Time</span>
+			<span class="key">
+				<span class="sw session" style:background={focused?.color ?? NO_PROVIDER_COLOR}></span>
+				{focused ? `${focused.name}’s Sessions` : 'Sessions, in their Provider’s color'}
+			</span>
+			{#if focused && items.some((i) => i.muted)}
+				<span class="key"><span class="sw session muted"></span> Other Providers’ Sessions</span>
 			{/if}
 		</div>
 	</div>
@@ -435,11 +415,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		color: inherit;
-		text-decoration: none;
-	}
-	a.key:hover {
-		text-decoration: underline;
 	}
 	.sw {
 		width: 14px;
@@ -461,9 +436,8 @@
 		border-color: #c9cbd1;
 	}
 	.sw.session {
-		background: #273142;
-		border-color: #273142;
-		border-left-width: 4px;
+		background: #8b919c;
+		border: none;
 	}
 	.sw.session.muted {
 		opacity: 0.5;

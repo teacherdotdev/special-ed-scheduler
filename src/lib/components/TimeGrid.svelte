@@ -58,7 +58,7 @@
 		TriangleAlert
 	} from '@lucide/svelte';
 	import type { Block } from '$lib/domain/freeTime';
-	import { PROTECTED_COLOR, SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { PROTECTED_COLOR, SCHEDULE_COLOR, textOn } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import {
 		WHOLE_DAY_VIEW,
@@ -849,6 +849,7 @@
 							class:dashed={item.dashed}
 							data-item={item.id}
 							style:--c={item.color}
+							style:--fg={variant === 'session' ? textOn(item.color) : undefined}
 							style:left="{pct(item.start)}%"
 							style:width="{pct(item.end) - pct(item.start)}%"
 							style:top="{box.top}px"
@@ -1088,11 +1089,13 @@
 		background: color-mix(in srgb, var(--c) 10%, white);
 		border: 2px dashed var(--c);
 	}
+	/* A Session is its Provider's color through and through. */
 	.item.session {
-		background: #273142;
-		border: 1px solid #1b2230;
-		border-left: 4px solid var(--c);
-		color: white;
+		background: var(--c);
+		border: 1px solid color-mix(in srgb, var(--c) 75%, black);
+		/* Keeps the 4px left border the corner knobs are placed against. */
+		border-left: 4px solid color-mix(in srgb, var(--c) 75%, black);
+		color: var(--fg, white);
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 	}
 	.item.selected {
@@ -1103,7 +1106,7 @@
 	.item.session.selected {
 		box-shadow:
 			0 0 0 2px white,
-			0 0 0 4px #273142;
+			0 0 0 4px var(--c);
 	}
 	/*
 	 * With corner knobs showing, the ring is square so it runs straight into
@@ -1123,7 +1126,7 @@
 		pointer-events: none;
 	}
 	.item.session.cornered::before {
-		border-color: #273142;
+		border-color: var(--c);
 	}
 	.item.copying {
 		opacity: 0.75;
@@ -1136,7 +1139,7 @@
 		pointer-events: none;
 	}
 	.item.session.piece {
-		outline-color: #273142;
+		outline-color: var(--c);
 	}
 	.item.removed {
 		background: rgb(229 72 77 / 0.08) !important;
@@ -1274,7 +1277,7 @@
 		z-index: 3;
 	}
 	.session .knob {
-		border-color: #273142;
+		border-color: var(--c);
 	}
 	/*
 	 * Knobs sit centred on the corners of the selection ring (2px gap + 2px ring

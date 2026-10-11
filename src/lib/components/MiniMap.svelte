@@ -161,7 +161,7 @@
 	.item.session {
 		top: 1px;
 		bottom: 1px;
-		background: #273142;
+		background: var(--c);
 		border-radius: 1px;
 	}
 	.item.muted {

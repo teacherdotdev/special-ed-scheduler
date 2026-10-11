@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { freeTime } from './freeTime';
 import { intersect, subtract, union, type Interval } from './intervals';
-import { dropEmptyValues, migrateProperties, migrateSchedules, repairSpans } from './migrate';
+import {
+	dropEmptyValues,
+	migrateData,
+	migrateProperties,
+	migrateSchedules,
+	repairSpans
+} from './migrate';
 import { GRID_END, GRID_START } from './time';
 import type { AppData, Day, Property, Schedule, Student } from './types';
 
@@ -139,5 +145,22 @@ describe('migrateSchedules', () => {
 		expect(deny.windows).toEqual([{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645 }]);
 		expect(blocking.protected).toBe(false);
 		expect(blocking).not.toHaveProperty('mode');
+	});
+});
+
+describe('migrateData', () => {
+	it('moves Providers off colors retired for low text contrast', () => {
+		const data = migrateData({
+			properties: [],
+			students: [],
+			schedules: [],
+			sessions: [],
+			providers: [
+				{ id: 'p', name: 'Pat', color: '#e5484d', icon: 'user' },
+				{ id: 'q', name: 'Quinn', color: '#0090ff', icon: 'user' }
+			],
+			meId: 'p'
+		});
+		expect(data.providers.map((p) => p.color)).toEqual(['#d34247', '#0090ff']);
 	});
 });

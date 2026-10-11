@@ -105,7 +105,10 @@ export function migrateData(data: AppData): AppData {
 		properties: migrateProperties(data.properties),
 		schedules: migrateSchedules(data.schedules),
 		// Providers came later; a save without them has nobody named yet.
-		providers: data.providers ?? [],
+		providers: (data.providers ?? []).map((p) => ({
+			...p,
+			color: RETIRED_COLORS[p.color] ?? p.color
+		})),
 		meId: data.meId ?? null
 	};
 	dropEmptyValues(next.students);
