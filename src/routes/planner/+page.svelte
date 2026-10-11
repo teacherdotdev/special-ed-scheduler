@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { matchesAudience } from '$lib/domain/audience';
+	import { overlaps } from '$lib/domain/intervals';
 	import {
 		blockersFor,
 		groupProtectedTime,
+		spansOnDay,
 		hasConflict,
 		plannerLayers,
 		stackDays
@@ -150,15 +152,24 @@
 
 	function tooltip(day: Day, minute: Minute): string[] | null {
 		if (chosen.length === 0) return null;
+		const range: [Minute, Minute] = [minute, minute + SNAP];
+		const protecting = data.schedules
+			.filter((s) => s.protected && overlaps(spansOnDay(s.windows, day), [range]))
+			.map((s) => ({ s, names: chosen.filter((st) => matchesAudience(st, s.audience)) }))
+			.filter((x) => x.names.length > 0)
+			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
 		const byBlocker = new Map<string, string[]>();
 		for (const st of chosen) {
-			for (const b of blockersFor(st, data, day, [minute, minute + SNAP])) {
+			for (const b of blockersFor(st, data, day, range)) {
 				if (b.kind === 'session') continue;
 				byBlocker.set(b.label, [...(byBlocker.get(b.label) ?? []), st.name]);
 			}
 		}
-		if (byBlocker.size === 0) return null;
-		return [...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`);
+		const lines = [
+			...protecting,
+			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`)
+		];
+		return lines.length ? lines : null;
 	}
 
 	/** The Sessions shown, for Google Calendar, Outlook and the like. */
