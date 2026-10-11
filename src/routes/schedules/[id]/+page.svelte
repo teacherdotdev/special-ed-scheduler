@@ -247,13 +247,16 @@
 {/if}
 
 <style>
+	/* Exactly the window's height: the week fits it rather than scrolling the page. */
 	.editor {
 		display: flex;
-		min-height: calc(100vh - var(--topbar-h));
+		height: calc(100vh - var(--topbar-h));
 	}
 	aside {
 		width: 290px;
 		flex: none;
+		overflow-x: hidden;
+		overflow-y: auto;
 		background: white;
 		border-right: 1px solid var(--line);
 		padding: 18px;
@@ -363,10 +366,12 @@
 	.canvas {
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
 		padding: 18px 24px;
 	}
 	.scroll {
-		overflow-x: auto;
-		padding-bottom: 8px;
+		flex: 1;
+		min-height: 0;
 	}
 </style>

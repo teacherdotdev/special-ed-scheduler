@@ -60,8 +60,18 @@
 	import type { Block } from '$lib/domain/freeTime';
 	import { PROTECTED_COLOR, SCHEDULE_COLOR } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
+	import {
+		WHOLE_DAY_VIEW,
+		clampView,
+		dayWidth,
+		panTo,
+		zoomAbout,
+		type View
+	} from '$lib/domain/viewport';
 	import type { Attachment } from 'svelte/attachments';
+	import MiniMap from './MiniMap.svelte';
 	import PropertyIcon from './PropertyIcon.svelte';
+	import { isTyping } from './shortcuts';
 	import { bandLayout } from './bands';
 	import {
 		HANDLE_CURSOR,
@@ -123,12 +133,19 @@
 	}: Props = $props();
 
 	const RANGE = GRID_END - GRID_START;
-	/**
-	 * Sessions carry their Students in full, so their rows are taller and the
-	 * week is wider (scrolling sideways) to wrap less. Windows keep it compact.
-	 */
 	const sessions = $derived(variant === 'session');
-	const ROW_H = $derived(sessions ? 140 : 76);
+	/** The size of the area that scrolls sideways, which the week fills. */
+	let viewportW = $state(0);
+	let viewportH = $state(0);
+	/** The hour labels above the track, and the track's top and bottom border. */
+	const HEADER_H = 26;
+	const TRACK_BORDER = 2;
+	/** The week always fits the height it's given: rows share it, squishing blocks if need be. */
+	const ROW_H = $derived(Math.max(24, (viewportH - HEADER_H - TRACK_BORDER) / 5));
+	/**
+	 * Sessions carry their Students in full, so the Planner opens zoomed in to
+	 * this many pixels an hour to wrap less. Windows open on the whole day.
+	 */
 	const HOUR_W = 200;
 	const PAD = 8;
 	const LANE = 8;
@@ -140,6 +157,67 @@
 
 	let track: HTMLDivElement | undefined = $state();
 	let root: HTMLDivElement | undefined = $state();
+	let scroller: HTMLDivElement | undefined = $state();
+
+	/** The part of the day shown across the width; null until the grid has been measured. */
+	let view = $state<View | null>(null);
+	$effect(() => {
+		if (view || viewportW === 0) return;
+		view = sessions
+			? clampView({ start: GRID_START, end: GRID_START + (viewportW / HOUR_W) * 60 })
+			: WHOLE_DAY_VIEW;
+	});
+	const canvasW = $derived(view ? dayWidth(view, viewportW) : viewportW);
+
+	// The view drives the scroll position; scrolling sideways (e.g. a trackpad) moves the view.
+	$effect(() => {
+		if (!view || !scroller) return;
+		const left = ((view.start - GRID_START) / RANGE) * canvasW;
+		if (Math.abs(scroller.scrollLeft - left) > 1) scroller.scrollLeft = left;
+	});
+	function onscroll() {
+		if (!view || !scroller) return;
+		const left = ((view.start - GRID_START) / RANGE) * canvasW;
+		if (Math.abs(scroller.scrollLeft - left) <= 1) return;
+		view = panTo(view, GRID_START + (scroller.scrollLeft / canvasW) * RANGE);
+	}
+
+	/** Zoom in (factor below 1) or out, keeping the minute under the pointer, or the middle, in place. */
+	function zoom(factor: number, clientX?: number) {
+		if (!view || !track) return;
+		const r = track.getBoundingClientRect();
+		const over = clientX !== undefined && scroller && inside(scroller, clientX);
+		const anchor = over
+			? GRID_START + ((clientX - r.left) / r.width) * RANGE
+			: (view.start + view.end) / 2;
+		view = zoomAbout(view, factor, anchor);
+	}
+	const inside = (el: HTMLElement, x: number) => {
+		const r = el.getBoundingClientRect();
+		return x >= r.left && x <= r.right;
+	};
+
+	/** ⌘/Ctrl-scroll (and trackpad pinch, which arrives as one) zooms instead of the page. */
+	const wheelZoom: Attachment<HTMLElement> = (node) => {
+		const onwheel = (e: WheelEvent) => {
+			if (!e.ctrlKey && !e.metaKey) return;
+			e.preventDefault();
+			const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+			zoom(Math.exp(Math.max(-100, Math.min(100, dy)) * 0.0025), e.clientX);
+		};
+		node.addEventListener('wheel', onwheel, { passive: false });
+		return () => node.removeEventListener('wheel', onwheel);
+	};
+
+	/** ⌘/Ctrl = and − zoom about the middle, ⌘/Ctrl 0 shows the whole day; not while typing. */
+	function zoomKeys(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey || isTyping(e) || !view) return;
+		if (e.key === '=' || e.key === '+') zoom(0.8);
+		else if (e.key === '-' || e.key === '_') zoom(1.25);
+		else if (e.key === '0') view = WHOLE_DAY_VIEW;
+		else return;
+		e.preventDefault();
+	}
 
 	type Drag =
 		| { kind: 'create' | 'erase'; from: Point; to: Point; moved: boolean }
@@ -352,30 +430,15 @@
 		};
 	}
 
-	/** How many of each item's lines don't fit, keyed by id. */
+	/** 1 for each item whose content is taller than its block (and so scrolls inside it), keyed by id. */
 	let hidden = $state<Record<string, number>>({});
 
-	/**
-	 * Measures which lines fall below the block's bottom, hides them, and counts
-	 * them for the "+N more" badge, re-measuring whenever the block resizes.
-	 */
+	/** Notes whether a block's content overflows, re-measuring whenever the block resizes. */
 	function fit(item: GridItem): Attachment<HTMLElement> {
 		return (node) => {
 			void item.lines;
 			const measure = () => {
-				const lines = [...node.querySelectorAll<HTMLElement>('.line')];
-				for (const l of lines) l.style.visibility = '';
-				const limit = node.clientHeight - 3;
-				const bottom = (l: HTMLElement) => l.offsetTop + l.offsetHeight;
-				let n = 0;
-				if (lines.some((l) => bottom(l) > limit)) {
-					// Leave room for the badge itself.
-					for (const l of lines)
-						if (bottom(l) > limit - 13) {
-							l.style.visibility = 'hidden';
-							n++;
-						}
-				}
+				const n = node.scrollHeight > node.clientHeight + 1 ? 1 : 0;
 				if ((hidden[item.id] ?? 0) !== n) hidden[item.id] = n;
 			};
 			const observer = new ResizeObserver(measure);
@@ -687,6 +750,7 @@
 			closeMenu();
 			drag = null;
 		}
+		zoomKeys(e);
 	}}
 	onpointerdown={(e) => {
 		const target = e.target as HTMLElement;
@@ -700,145 +764,160 @@
 <div
 	class="grid tool-{tool}"
 	class:sessions
-	style:--hour-w={sessions ? `${HOUR_W}px` : null}
 	bind:this={root}
 	class:dragging={dragCursor}
 	style:--drag-cursor={dragCursor}
+	{@attach wheelZoom}
 >
-	<div class="header">
-		<div class="corner"></div>
-		<div class="hours">
-			{#each HOURS as h (h)}
-				<span class="hour" style:left="{pct(h)}%">{formatTime(h)}</span>
-			{/each}
-		</div>
-	</div>
-	<div class="body">
+	<div class="frame">
 		<div class="days">
+			<!-- Down to the track's first row, below its top border. -->
+			<div style:height="{HEADER_H + TRACK_BORDER / 2}px"></div>
 			{#each DAYS as d (d)}
 				<div class="day" style:height="{ROW_H}px">{DAY_SHORT[d]}</div>
 			{/each}
 		</div>
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			class="track"
-			bind:this={track}
-			style:height="{ROW_H * 5}px"
-			{onpointerdown}
-			{onpointermove}
-			{onpointerup}
-			onpointercancel={() => (drag = null)}
-			onpointerleave={() => (tip = null)}
-			{oncontextmenu}
+			class="viewport"
+			bind:this={scroller}
+			bind:clientWidth={viewportW}
+			bind:clientHeight={viewportH}
+			{onscroll}
 		>
-			{#each DAYS as d (d)}
-				<div class="row" style:top="{d * ROW_H}px" style:height="{ROW_H}px"></div>
-			{/each}
+			<div class="canvas" style:width="{canvasW}px">
+				<div class="hours" style:height="{HEADER_H}px">
+					{#each HOURS as h (h)}
+						<span class="hour" style:left="{pct(h)}%">{formatTime(h)}</span>
+					{/each}
+				</div>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class="track"
+					bind:this={track}
+					style:height="{ROW_H * 5}px"
+					{onpointerdown}
+					{onpointermove}
+					{onpointerup}
+					onpointercancel={() => (drag = null)}
+					onpointerleave={() => (tip = null)}
+					{oncontextmenu}
+				>
+					{#each DAYS as d (d)}
+						<div class="row" style:top="{d * ROW_H}px" style:height="{ROW_H}px"></div>
+					{/each}
 
-			{#if background}
-				{#each background as segs, d (d)}
-					{#each segs as seg (seg.start)}
+					{#if background}
+						{#each background as segs, d (d)}
+							{#each segs as seg (seg.start)}
+								<div
+									class="bg"
+									style:top="{d * ROW_H}px"
+									style:height="{ROW_H}px"
+									style:left="{pct(seg.start)}%"
+									style:width="{pct(seg.end) - pct(seg.start)}%"
+									style:background-color={shade(seg.count)}
+								></div>
+							{/each}
+						{/each}
+					{/if}
+
+					{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
 						<div
-							class="bg"
-							style:top="{d * ROW_H}px"
-							style:height="{ROW_H}px"
-							style:left="{pct(seg.start)}%"
-							style:width="{pct(seg.end) - pct(seg.start)}%"
-							style:background-color={shade(seg.count)}
+							class="outline"
+							style:top="{block.startDay * ROW_H}px"
+							style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
+							style:left="{pct(block.start)}%"
+							style:width="{pct(block.end) - pct(block.start)}%"
+							style:border-color={PROTECTED_COLOR}
+							style:background-color="color-mix(in srgb, {PROTECTED_COLOR} 10%, transparent)"
 						></div>
 					{/each}
-				{/each}
-			{/if}
 
-			{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
-				<div
-					class="outline"
-					style:top="{block.startDay * ROW_H}px"
-					style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
-					style:left="{pct(block.start)}%"
-					style:width="{pct(block.end) - pct(block.start)}%"
-					style:border-color={PROTECTED_COLOR}
-					style:background-color="color-mix(in srgb, {PROTECTED_COLOR} 10%, transparent)"
-				></div>
-			{/each}
-
-			{#each shown as item (item.id)}
-				{@const box = place(item)}
-				{@const isSelected = selected.has(item.id) && !item.look}
-				<div
-					class="item {variant}"
-					class:selected={isSelected || item.look === 'copy'}
-					class:cornered={isSelected && editable && selectedIds.length === 1}
-					class:copying={item.look === 'copy'}
-					class:piece={item.look === 'piece'}
-					class:removed={item.look === 'removed'}
-					class:added={item.look === 'added'}
-					class:warning={item.warning}
-					class:muted={item.muted}
-					class:dashed={item.dashed}
-					data-item={item.id}
-					style:--c={item.color}
-					style:left="{pct(item.start)}%"
-					style:width="{pct(item.end) - pct(item.start)}%"
-					style:top="{box.top}px"
-					style:height="{box.height}px"
-					style:z-index={stack.get(item.id) ?? 2}
-				>
-					<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
-						<div class="label">
-							{#if item.warning}<TriangleAlert size={12} />{/if}
-							{#each item.icons ?? [] as icon, i (i)}<PropertyIcon name={icon} size={12} />{/each}
-							{#if item.title}<strong>{item.title}</strong>{/if}
-							<span>{formatRange(item.start, item.end)}</span>
-						</div>
-						{#if item.subtitle}<div class="sub">{item.subtitle}</div>{/if}
-						{#each item.lines ?? [] as line, i (i)}
-							<div class="line">
-								<span class="name">{line.name}</span>{#if line.details.length}<span class="detail"
-										>{' · ' + line.details.join(' · ')}</span
-									>{/if}
+					{#each shown as item (item.id)}
+						{@const box = place(item)}
+						{@const isSelected = selected.has(item.id) && !item.look}
+						<div
+							class="item {variant}"
+							class:selected={isSelected || item.look === 'copy'}
+							class:cornered={isSelected && editable && selectedIds.length === 1}
+							class:copying={item.look === 'copy'}
+							class:piece={item.look === 'piece'}
+							class:removed={item.look === 'removed'}
+							class:added={item.look === 'added'}
+							class:warning={item.warning}
+							class:muted={item.muted}
+							class:dashed={item.dashed}
+							data-item={item.id}
+							style:--c={item.color}
+							style:left="{pct(item.start)}%"
+							style:width="{pct(item.end) - pct(item.start)}%"
+							style:top="{box.top}px"
+							style:height="{box.height}px"
+							style:z-index={stack.get(item.id) ?? 2}
+						>
+							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
+								<div class="label">
+									{#if item.warning}<TriangleAlert size={12} />{/if}
+									{#each item.icons ?? [] as icon, i (i)}<PropertyIcon
+											name={icon}
+											size={12}
+										/>{/each}
+									{#if item.title}<strong>{item.title}</strong>{/if}
+									<span>{formatRange(item.start, item.end)}</span>
+								</div>
+								{#if item.subtitle}<div class="sub">{item.subtitle}</div>{/if}
+								{#each item.lines ?? [] as line, i (i)}
+									<div class="line">
+										<span class="name">{line.name}</span>{#if line.details.length}<span
+												class="detail">{' · ' + line.details.join(' · ')}</span
+											>{/if}
+									</div>
+								{/each}
 							</div>
-						{/each}
-						{#if hidden[item.id]}<div class="more">+{hidden[item.id]} more</div>{/if}
-					</div>
-					{#if editable && !item.look}
-						<!-- With several selected, only side edges resize (together); no vertical resizing. -->
-						{#each isSelected && selectedIds.length > 1 ? SIDE_EDGES : EDGES as h (h)}
-							<div class="handle h-{h}" data-handle={h} style:cursor={HANDLE_CURSOR[h]}></div>
-						{/each}
-						{#if isSelected}
-							<!-- Several selected resize only sideways, so only the side knobs show. -->
-							{#each selectedIds.length === 1 ? ['tl', 'tr', 'bl', 'br'] : ['l', 'r'] as c (c)}<span
-									class="knob k-{c}"
-								></span>{/each}
-						{/if}
+							{#if editable && !item.look}
+								<!-- With several selected, only side edges resize (together); no vertical resizing. -->
+								{#each isSelected && selectedIds.length > 1 ? SIDE_EDGES : EDGES as h (h)}
+									<div class="handle h-{h}" data-handle={h} style:cursor={HANDLE_CURSOR[h]}></div>
+								{/each}
+								{#if isSelected}
+									<!-- Several selected resize only sideways, so only the side knobs show. -->
+									{#each selectedIds.length === 1 ? ['tl', 'tr', 'bl', 'br'] : ['l', 'r'] as c (c)}<span
+											class="knob k-{c}"
+										></span>{/each}
+								{/if}
+							{/if}
+						</div>
+					{/each}
+
+					{#if ghost}
+						<div
+							class="ghost {ghost.kind}"
+							style:top="{ghost.startDay * ROW_H + PAD}px"
+							style:height="{(ghost.endDay - ghost.startDay + 1) * ROW_H - 2 * PAD}px"
+							style:left="{pct(ghost.start)}%"
+							style:width="{pct(ghost.end) - pct(ghost.start)}%"
+						>
+							<span>{formatRange(ghost.start, ghost.end)}</span>
+						</div>
+					{/if}
+
+					{#if marquee}
+						<div
+							class="marquee"
+							style:left="{marquee.left}px"
+							style:top="{marquee.top}px"
+							style:width="{marquee.width}px"
+							style:height="{marquee.height}px"
+						></div>
 					{/if}
 				</div>
-			{/each}
-
-			{#if ghost}
-				<div
-					class="ghost {ghost.kind}"
-					style:top="{ghost.startDay * ROW_H + PAD}px"
-					style:height="{(ghost.endDay - ghost.startDay + 1) * ROW_H - 2 * PAD}px"
-					style:left="{pct(ghost.start)}%"
-					style:width="{pct(ghost.end) - pct(ghost.start)}%"
-				>
-					<span>{formatRange(ghost.start, ghost.end)}</span>
-				</div>
-			{/if}
-
-			{#if marquee}
-				<div
-					class="marquee"
-					style:left="{marquee.left}px"
-					style:top="{marquee.top}px"
-					style:width="{marquee.width}px"
-					style:height="{marquee.height}px"
-				></div>
-			{/if}
+			</div>
 		</div>
 	</div>
+
+	{#if view}
+		<MiniMap {view} {background} {outlines} {items} {variant} onview={(v) => (view = v)} />
+	{/if}
 
 	{#if menu}
 		<div
@@ -875,9 +954,13 @@
 </div>
 
 <style>
+	/* The grid fills the height it's given: the week above, the mini-map below, no vertical scroll. */
 	.grid {
 		position: relative;
-		min-width: 860px;
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
 		user-select: none;
 		--line: #e7e7ea;
 		--line-strong: #d4d4d8;
@@ -887,18 +970,28 @@
 	.grid.dragging :global(*) {
 		cursor: var(--drag-cursor) !important;
 	}
-	.header {
+	.frame {
+		flex: 1;
+		min-height: 0;
 		display: flex;
-		height: 26px;
 	}
-	.corner,
 	.days {
 		width: 52px;
 		flex: none;
 	}
+	/* Scrolls sideways when zoomed in; the mini-map is its scrollbar. */
+	.viewport {
+		flex: 1;
+		min-width: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scrollbar-width: none;
+	}
+	.viewport::-webkit-scrollbar {
+		display: none;
+	}
 	.hours {
 		position: relative;
-		flex: 1;
 	}
 	.hour {
 		position: absolute;
@@ -906,26 +999,13 @@
 		font-size: 11px;
 		color: var(--muted);
 		top: 6px;
+		white-space: nowrap;
 	}
 	.hour:first-child {
 		transform: none;
 	}
 	.hour:last-child {
 		transform: translateX(-100%);
-	}
-	.body {
-		display: flex;
-	}
-	/* Session weeks are wider than the screen; the day names stay in view while scrolling. */
-	.grid.sessions {
-		min-width: calc(52px + var(--hour-w) * 10);
-	}
-	.sessions .corner,
-	.sessions .days {
-		position: sticky;
-		left: 0;
-		z-index: 1100;
-		background: var(--surface);
 	}
 	.day {
 		display: flex;
@@ -936,7 +1016,7 @@
 	}
 	.track {
 		position: relative;
-		flex: 1;
+		box-sizing: content-box;
 		cursor: default;
 		border: 1px solid var(--line-strong);
 		border-radius: 6px;
@@ -988,11 +1068,15 @@
 		line-height: 1.3;
 		cursor: grab;
 	}
+	/* A squished block keeps everything: what doesn't fit scrolls inside it. */
 	.content {
 		position: absolute;
 		inset: 0;
 		padding: 3px 6px;
-		overflow: hidden;
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
 	}
 	.item.window {
 		background: color-mix(in srgb, var(--c) 24%, white);
@@ -1118,18 +1202,6 @@
 	}
 	.line .detail {
 		opacity: 0.75;
-	}
-	.more {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		padding: 8px 6px 1px;
-		font-size: 10px;
-		font-weight: 600;
-		text-align: right;
-		background: linear-gradient(to bottom, transparent, #273142 55%);
-		pointer-events: none;
 	}
 	.sub {
 		white-space: nowrap;

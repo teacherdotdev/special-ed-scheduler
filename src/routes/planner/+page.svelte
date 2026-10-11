@@ -376,10 +376,11 @@
 {/if}
 
 <style>
+	/* Exactly the window's height: the week fits it rather than scrolling the page. */
 	.planner {
 		display: grid;
 		grid-template-columns: 280px minmax(0, 1fr);
-		min-height: calc(100vh - var(--topbar-h));
+		height: calc(100vh - var(--topbar-h));
 	}
 	aside {
 		background: white;
@@ -416,10 +417,14 @@
 		flex: none;
 	}
 	.center {
+		display: flex;
+		flex-direction: column;
 		padding: 18px 24px;
 		min-width: 0;
+		min-height: 0;
 	}
 	.legend {
+		flex: none;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 14px;
@@ -503,7 +508,7 @@
 		color: var(--muted);
 	}
 	.scroll {
-		overflow-x: auto;
-		padding-bottom: 8px;
+		flex: 1;
+		min-height: 0;
 	}
 </style>
