@@ -20,8 +20,8 @@ export const STEPS = [
 		key: 'schedules',
 		Icon: CalendarRange,
 		title: 'Draw the Schedules they follow',
-		short: 'School Hours for everyone, then recess and lunch for each grade.',
-		text: 'Draw each Schedule once on the week. An Allow Schedule like School Hours marks when Students can be seen; a Deny Schedule like 4th Grade recess and lunch marks when they can’t. Choose who each one applies to by Property.'
+		short: 'Outside school hours for everyone, then recess and lunch for each grade.',
+		text: 'Draw each Schedule once on the week, marking when Students can’t be seen: before and after school for Everyone, then 4th Grade recess and lunch. Choose who each one applies to by Property.'
 	},
 	{
 		key: 'combine',

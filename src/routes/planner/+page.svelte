@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { matchesAudience } from '$lib/domain/audience';
-	import { blockersFor, hasConflict, plannerLayers } from '$lib/domain/freeTime';
+	import { overlaps } from '$lib/domain/intervals';
+	import {
+		blockersFor,
+		groupProtectedTime,
+		spansOnDay,
+		hasConflict,
+		plannerLayers,
+		stackDays
+	} from '$lib/domain/freeTime';
 	import {
 		NO_PROVIDER_COLOR,
 		plannerSessions,
@@ -14,6 +22,7 @@
 	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import { downloadText } from '$lib/components/download';
 	import { buildIcs, firstMonday } from '$lib/domain/ics';
+	import { studentDetails, studentLines } from '$lib/domain/sessionDetails';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import PrintSessions from '$lib/components/PrintSessions.svelte';
 	import FloatingPanel from '$lib/components/FloatingPanel.svelte';
@@ -38,20 +47,19 @@
 	const nameOf = $derived(new Map(data.students.map((s) => [s.id, s.name])));
 	const chosen = $derived(data.students.filter((s) => plannerUi.selected.includes(s.id)));
 
-	const legend = $derived(
-		data.schedules
-			.map((s) => ({ s, count: chosen.filter((st) => matchesAudience(st, s.audience)).length }))
-			.filter((x) => x.count > 0)
-	);
-
 	const background = $derived(
 		DAYS.map((d) =>
 			plannerLayers(chosen, data.schedules, d).map((l) => ({
 				start: l.start,
 				end: l.end,
-				colors: l.scheduleIds.map((id) => data.schedules.find((s) => s.id === id)!.color)
+				count: l.scheduleIds.length
 			}))
 		)
+	);
+
+	/** Where any selected Student's Protected Time keeps the time free for the whole group. */
+	const outlines = $derived(
+		stackDays(DAYS.map((d) => groupProtectedTime(chosen, data.schedules, d)))
 	);
 
 	const providerOf = $derived(new Map(data.providers.map((p) => [p.id, p])));
@@ -76,22 +84,25 @@
 	const visibleSessions = $derived(shown.map((x) => x.session));
 	const visibleIds = $derived(new Set(visibleSessions.map((s) => s.id)));
 
+	/** A Session's Students in full, each with the Properties shown in Sessions. */
+	const linesOf = (s: Session) => studentLines(s, data.students, data.properties);
+
 	const items = $derived<GridItem[]>(
 		shown.map(({ session: s, muted }) => {
-			const names = s.studentIds
-				.map((id) => nameOf.get(id))
-				.filter(Boolean)
-				.join(', ');
+			const lines = linesOf(s);
 			const providers = s.providerIds.map((id) => providerOf.get(id)).filter((p) => !!p);
-			// A co-treat lists every Provider, so their names lead the subtitle.
-			const who = providers.length > 1 ? providers.map((p) => p.name).join(' + ') : '';
-			const subtitle = [who, s.title ? names : ''].filter(Boolean).join(' · ');
 			return {
 				...s,
 				color: providers[0]?.color ?? NO_PROVIDER_COLOR,
 				icons: providers.map((p) => p.icon),
-				title: s.title || names || 'Untitled Session',
-				subtitle: subtitle || undefined,
+				// Untitled Sessions lead with their time; the Students follow in full.
+				title: s.title || (lines.length ? undefined : 'Untitled Session'),
+				// Naming the Provider whose week this is would only repeat the heading.
+				subtitle:
+					providers.length === 1 && providers[0].id === planningFor
+						? undefined
+						: providers.map((p) => p.name).join(' + ') || undefined,
+				lines,
 				warning: hasConflict(s, data),
 				muted
 			};
@@ -135,21 +146,33 @@
 
 	function tooltip(day: Day, minute: Minute): string[] | null {
 		if (chosen.length === 0) return null;
+		const range: [Minute, Minute] = [minute, minute + SNAP];
+		const protecting = data.schedules
+			.filter((s) => s.protected && overlaps(spansOnDay(s.windows, day), [range]))
+			.map((s) => ({ s, names: chosen.filter((st) => matchesAudience(st, s.audience)) }))
+			.filter((x) => x.names.length > 0)
+			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
 		const byBlocker = new Map<string, string[]>();
 		for (const st of chosen) {
-			for (const b of blockersFor(st, data, day, [minute, minute + SNAP])) {
+			for (const b of blockersFor(st, data, day, range, {
+				alsoKept: groupProtectedTime(chosen, data.schedules, day)
+			})) {
 				if (b.kind === 'session') continue;
 				byBlocker.set(b.label, [...(byBlocker.get(b.label) ?? []), st.name]);
 			}
 		}
-		if (byBlocker.size === 0) return null;
-		return [...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`);
+		const lines = [
+			...protecting,
+			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`)
+		];
+		return lines.length ? lines : null;
 	}
 
 	/** The Sessions shown, for Google Calendar, Outlook and the like. */
 	function exportIcs() {
 		const ics = buildIcs($state.snapshot(visibleSessions), nameOf, firstMonday(new Date()), {
 			providerNameOf: new Map(data.providers.map((p) => [p.id, p.name])),
+			detailsOf: new Map(data.students.map((s) => [s.id, studentDetails(s, data.properties)])),
 			calendarName: focused ? `${focused.name}’s Sessions` : 'Sessions'
 		});
 		const who = focused ? `${slug(focused.name)}-` : '';
@@ -292,6 +315,7 @@
 				noun="Session"
 				variant="session"
 				{background}
+				{outlines}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -306,27 +330,14 @@
 		</div>
 		<div class="legend">
 			<span class="key"><span class="sw free"></span> Common Free Time</span>
-			{#each legend as { s, count } (s.id)}
-				<a class="key" href="/schedules/{s.id}" title="Edit {s.name}">
-					<span
-						class="sw"
-						style:background="color-mix(in srgb, {s.color} 42%, white)"
-						style:border-color={s.color}
-					></span>
-					{s.name}
-					<span class="muted">{count} of {chosen.length}</span>
-				</a>
-			{/each}
-			{#if focused}
-				<span class="key">
-					<span class="sw session" style:border-left-color={focused.color}></span>
-					{focused.name}’s Sessions
-				</span>
-				{#if items.some((i) => i.muted)}
-					<span class="key"><span class="sw session muted"></span> Other Providers’ Sessions</span>
-				{/if}
-			{:else}
-				<span class="key"><span class="sw session"></span> Session</span>
+			<span class="key"><span class="sw schedule"></span> Busy</span>
+			<span class="key"><span class="sw protected"></span> Protected Time</span>
+			<span class="key">
+				<span class="sw session" style:background={focused?.color ?? NO_PROVIDER_COLOR}></span>
+				{focused ? `${focused.name}’s Sessions` : 'Sessions, in their Provider’s color'}
+			</span>
+			{#if focused && items.some((i) => i.muted)}
+				<span class="key"><span class="sw session muted"></span> Other Providers’ Sessions</span>
 			{/if}
 		</div>
 	</div>
@@ -334,7 +345,7 @@
 
 <PrintSessions
 	sessions={visibleSessions}
-	{nameOf}
+	{linesOf}
 	providers={data.providers}
 	forProvider={focused?.name}
 	forNames={chosen.map((s) => s.name)}
@@ -347,10 +358,11 @@
 {/if}
 
 <style>
+	/* Exactly the window's height: the week fits it rather than scrolling the page. */
 	.planner {
 		display: grid;
 		grid-template-columns: 280px minmax(0, 1fr);
-		min-height: calc(100vh - var(--topbar-h));
+		height: calc(100vh - var(--topbar-h));
 	}
 	aside {
 		background: white;
@@ -387,10 +399,14 @@
 		flex: none;
 	}
 	.center {
+		display: flex;
+		flex-direction: column;
 		padding: 18px 24px;
 		min-width: 0;
+		min-height: 0;
 	}
 	.legend {
+		flex: none;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 14px;
@@ -401,11 +417,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		color: inherit;
-		text-decoration: none;
-	}
-	a.key:hover {
-		text-decoration: underline;
 	}
 	.sw {
 		width: 14px;
@@ -414,14 +425,21 @@
 		border: 1px solid;
 		box-sizing: border-box;
 	}
+	.sw.schedule {
+		background: color-mix(in srgb, #30a46c 30%, white);
+		border-color: #30a46c;
+	}
+	.sw.protected {
+		background: color-mix(in srgb, #0090ff 10%, white);
+		border: 2px dashed #0090ff;
+	}
 	.sw.free {
 		background: white;
 		border-color: #c9cbd1;
 	}
 	.sw.session {
-		background: #273142;
-		border-color: #273142;
-		border-left-width: 4px;
+		background: #8b919c;
+		border: none;
 	}
 	.sw.session.muted {
 		opacity: 0.5;
@@ -466,7 +484,7 @@
 		color: var(--muted);
 	}
 	.scroll {
-		overflow-x: auto;
-		padding-bottom: 8px;
+		flex: 1;
+		min-height: 0;
 	}
 </style>

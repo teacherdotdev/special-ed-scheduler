@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { audienceMembers } from './audience';
 import { applyImport, buildExport, parseTransferFile, planImport, TransferError } from './transfer';
+import { GRID_END, GRID_START } from './time';
 import { NAME_PROPERTY_ID, type AppData } from './types';
 
 function ids(prefix: string) {
@@ -11,9 +12,9 @@ function ids(prefix: string) {
 function source(): AppData {
 	return {
 		properties: [
-			{ id: 'g', name: 'Grade', type: 'select', options: [], icon: 'tag' },
-			{ id: 't', name: 'Teacher', type: 'select', options: [], icon: 'tag' },
-			{ id: 'el', name: 'EL', type: 'checkbox', options: [], icon: 'tag' }
+			{ id: 'g', name: 'Grade', type: 'select', options: [], icon: 'tag', showInSessions: false },
+			{ id: 't', name: 'Teacher', type: 'select', options: [], icon: 'tag', showInSessions: false },
+			{ id: 'el', name: 'EL', type: 'checkbox', options: [], icon: 'tag', showInSessions: true }
 		],
 		students: [
 			{ id: 's1', name: 'Iris', values: { g: '4th', el: true } },
@@ -24,7 +25,7 @@ function source(): AppData {
 				id: 'school',
 				name: 'School Hours',
 				color: '#111',
-				mode: 'allow',
+				protected: false,
 				audience: { kind: 'everyone', conditions: [] },
 				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855 }]
 			},
@@ -32,7 +33,7 @@ function source(): AppData {
 				id: 'recess',
 				name: '4th Grade Recess',
 				color: '#222',
-				mode: 'deny',
+				protected: false,
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }]
@@ -61,8 +62,15 @@ function source(): AppData {
 function teammate(): AppData {
 	return {
 		properties: [
-			{ id: 'grade2', name: 'grade', type: 'select', options: [], icon: 'tag' },
-			{ id: 'room', name: 'Room', type: 'select', options: [], icon: 'tag' }
+			{
+				id: 'grade2',
+				name: 'grade',
+				type: 'select',
+				options: [],
+				icon: 'tag',
+				showInSessions: false
+			},
+			{ id: 'room', name: 'Room', type: 'select', options: [], icon: 'tag', showInSessions: false }
 		],
 		students: [{ id: 'a', name: 'IRIS', values: { room: '12' } }],
 		schedules: [],
@@ -140,6 +148,42 @@ describe('applyImport', () => {
 		expect(target.students[1].values).toEqual({ grade2: '5th' });
 	});
 
+	it('replaces an existing Student’s Multi-select with the incoming one', () => {
+		const services = (id: string): AppData['properties'][number] => ({
+			id,
+			name: 'Services',
+			type: 'multiSelect',
+			options: [],
+			icon: 'list-checks',
+			showInSessions: false
+		});
+		const from = source();
+		from.properties.push(services('sv'));
+		from.students[0].values.sv = ['OT'];
+		const target = teammate();
+		target.properties.push(services('mine'));
+		target.students[0].values.mine = ['Speech'];
+
+		const file = roundTrip(buildExport(from, { includeCaseload: true, scheduleIds: [] }));
+		applyImport(target, file, { includeCaseload: true, scheduleIds: [] }, ids('n'));
+
+		expect(target.students[0].values.mine).toEqual(['OT']);
+		expect(target.properties.find((p) => p.id === 'mine')!.options).toEqual(['OT']);
+	});
+
+	it('carries whether new Properties show in Sessions, keeping existing ones as they are', () => {
+		const data = source();
+		data.properties[0].showInSessions = true;
+		const file = roundTrip(buildExport(data, { includeCaseload: true, scheduleIds: [] }));
+		const target = teammate();
+		applyImport(target, file, { includeCaseload: true, scheduleIds: [] }, ids('n'));
+
+		const shown = (name: string) => target.properties.find((p) => p.name === name)?.showInSessions;
+		expect(shown('grade')).toBe(false);
+		expect(shown('EL')).toBe(true);
+		expect(shown('Teacher')).toBe(false);
+	});
+
 	it('accepts a file wrapped in a proxy, as Svelte state is', () => {
 		const file = roundTrip(
 			buildExport(source(), { includeCaseload: true, scheduleIds: ['recess'] })
@@ -195,11 +239,12 @@ describe('older files', () => {
 			})
 		);
 		expect(file.properties[0].type).toBe('select');
+		expect(file.properties[0].showInSessions).toBe(false);
 	});
 });
 
 describe('older Schedule modes', () => {
-	it('reads Availability/Blocking as Allow/Deny', () => {
+	it('turns Allow/Availability into Schedules over the rest of the day, keeping Deny/Blocking', () => {
 		const file = parseTransferFile(
 			JSON.stringify({
 				app: 'service-scheduler',
@@ -211,7 +256,25 @@ describe('older Schedule modes', () => {
 				]
 			})
 		);
-		expect(file.schedules?.map((s) => s.mode)).toEqual(['allow', 'deny']);
+		const [school, recess] = file.schedules!;
+		expect(school.name).toBe('School Hours');
+		expect(
+			school.windows.map(({ startDay, endDay, start, end }) => [startDay, endDay, start, end])
+		).toEqual([
+			[0, 4, GRID_START, 540],
+			[0, 4, 855, GRID_END]
+		]);
+		expect(recess.windows).toEqual(source().schedules[1].windows);
+		expect(file.schedules!.every((s) => s.protected === false && !('mode' in s))).toBe(true);
+	});
+
+	it('carries Protected Time through an Export', () => {
+		const data = source();
+		data.schedules[1].protected = true;
+		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
+		const target = source();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
+		expect(target.schedules.at(-1)!.protected).toBe(true);
 	});
 });
 

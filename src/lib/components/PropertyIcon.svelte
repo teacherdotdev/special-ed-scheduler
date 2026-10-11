@@ -18,6 +18,7 @@
 		Heart,
 		House,
 		Languages,
+		ListChecks,
 		MapPin,
 		MessageCircle,
 		Mic,
@@ -28,6 +29,7 @@
 		SquareCheck,
 		Star,
 		Tag,
+		Type,
 		User,
 		Users
 	} from '@lucide/svelte';
@@ -63,7 +65,9 @@
 		music: Music,
 		dumbbell: Dumbbell,
 		'circle-chevron-down': CircleChevronDown,
-		'square-check': SquareCheck
+		'list-checks': ListChecks,
+		'square-check': SquareCheck,
+		type: Type
 	} as const;
 
 	export const ICON_NAMES = Object.keys(PROPERTY_ICONS) as (keyof typeof PROPERTY_ICONS)[];

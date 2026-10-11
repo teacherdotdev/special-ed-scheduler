@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Search } from '@lucide/svelte';
-	import { matchesCondition, normalizeText } from '$lib/domain/audience';
+	import { matchesCondition, normalizeText, textValues } from '$lib/domain/audience';
+	import { hasOptions, inOptionOrder } from '$lib/domain/options';
 	import type { Condition } from '$lib/domain/types';
 	import { store } from '$lib/state/store.svelte';
 	import ConditionsEditor from './ConditionsEditor.svelte';
@@ -111,9 +112,12 @@
 				/>
 				<span class="name">{s.name}</span>
 				<span class="props">
-					{#each store.data.properties.filter((p) => p.type === 'select' && typeof s.values[p.id] === 'string') as p (p.id)}
+					{#each store.data.properties.filter((p) => hasOptions(p.type) && textValues(s, p.id).length) as p (p.id)}
 						<span class="prop" title={p.name}>
-							<PropertyIcon name={p.icon} size={12} />{s.values[p.id]}
+							<PropertyIcon name={p.icon} size={12} />{inOptionOrder(
+								textValues(s, p.id),
+								p.options
+							).join(', ')}
 						</span>
 					{/each}
 				</span>

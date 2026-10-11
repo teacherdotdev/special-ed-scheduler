@@ -1,10 +1,19 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Ellipsis, FileDown, FileUp, Plus, Trash2, TriangleAlert } from '@lucide/svelte';
+	import {
+		Ellipsis,
+		FileDown,
+		FileUp,
+		Plus,
+		ShieldCheck,
+		Trash2,
+		TriangleAlert
+	} from '@lucide/svelte';
 	import { downloadJson } from '$lib/components/download';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
 	import ScheduleThumbnail from '$lib/components/ScheduleThumbnail.svelte';
+	import { scheduleColor } from '$lib/domain/palette';
 	import { audienceMembers, describeAudience, hasNoAudience } from '$lib/domain/audience';
 	import { buildExport } from '$lib/domain/transfer';
 	import type { Schedule } from '$lib/domain/types';
@@ -54,19 +63,24 @@
 		<div class="empty">
 			<p>No Schedules yet.</p>
 			<p class="muted">
-				Start with an <strong>Allow</strong> Schedule like School Hours for Everyone, then layer
-				<strong>Deny</strong> Schedules like recess and lunch on top.
+				Draw each Schedule as the time Students can’t be seen: before and after school for Everyone,
+				then recess and lunch for the grades they apply to.
 			</p>
 		</div>
 	{:else}
 		<div class="cards">
 			{#each data.schedules as s (s.id)}
 				{@const members = audienceMembers(data.students, s.audience).length}
-				<div class="card" style:--c={s.color}>
+				<div class="card" style:--c={scheduleColor(s)}>
 					<div class="top">
 						<span class="swatch"></span>
 						<!-- The link covers the whole card; the menu sits above it. -->
 						<a class="open" href="/schedules/{s.id}">{s.name}</a>
+						{#if s.protected}
+							<span class="protected" title="Protected Time" aria-label="Protected Time">
+								<ShieldCheck size={15} />
+							</span>
+						{/if}
 						<div class="more">
 							<Popover
 								align="right"
@@ -193,9 +207,7 @@
 		color: inherit;
 		text-decoration: none;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.open::after {
 		content: '';
@@ -238,6 +250,11 @@
 	}
 	.menu .danger {
 		color: var(--danger);
+	}
+	.protected {
+		display: inline-flex;
+		flex: none;
+		color: var(--muted);
 	}
 	.swatch {
 		width: 12px;

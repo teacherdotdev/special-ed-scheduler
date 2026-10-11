@@ -1,6 +1,6 @@
 import { normalizeText } from './audience';
 import { clone } from './clone';
-import { migrateProperties, migrateSchedules } from './migrate';
+import { dropEmptyValues, migrateProperties, migrateSchedules } from './migrate';
 import { ensureOptions, newProperty, withOption } from './options';
 import {
 	NAME_PROPERTY_ID,
@@ -127,7 +127,11 @@ export function applyImport(
 			match.options = [...match.options, ...p.options].reduce(withOption, [] as string[]);
 		} else {
 			const id = newId();
-			data.properties.push({ ...newProperty(id, p.name, p.type, p.icon), options: [...p.options] });
+			data.properties.push({
+				...newProperty(id, p.name, p.type, p.icon),
+				options: [...p.options],
+				showInSessions: p.showInSessions
+			});
 			idMap.set(p.id, id);
 		}
 	}
@@ -138,8 +142,9 @@ export function applyImport(
 			const values: Record<string, PropertyValue> = {};
 			for (const [fileId, v] of Object.entries(incoming.values)) {
 				const id = idMap.get(fileId);
-				if (id) values[id] = v;
+				if (id) values[id] = Array.isArray(v) ? [...v] : v;
 			}
+			dropEmptyValues([{ values }]);
 			const existing = data.students.find(
 				(s) => normalizeText(s.name) === normalizeText(incoming.name)
 			);
@@ -159,7 +164,7 @@ export function applyImport(
 			id: newId(),
 			name: s.name,
 			color: s.color,
-			mode: s.mode,
+			protected: s.protected,
 			audience,
 			windows: s.windows.map((w) => ({ ...w, id: newId() }))
 		});

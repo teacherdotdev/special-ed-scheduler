@@ -15,12 +15,17 @@
 		icons?: string[];
 		/** Drawn faded, as context rather than the focus. */
 		muted?: boolean;
+		/** Drawn with a dashed border, e.g. a Window of Protected Time. */
+		dashed?: boolean;
+		/** One line each beneath the subtitle, e.g. a Session's Students with their details. */
+		lines?: { name: string; details: string[] }[];
 	}
 
 	export interface BackgroundSegment {
 		start: Minute;
 		end: Minute;
-		colors: string[];
+		/** How many Schedules overlap here. */
+		count: number;
 	}
 
 	/**
@@ -52,8 +57,22 @@
 		CalendarMinus,
 		TriangleAlert
 	} from '@lucide/svelte';
+	import type { Block } from '$lib/domain/freeTime';
+	import { PROTECTED_COLOR, SCHEDULE_COLOR, textOn } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
+	import {
+		WHOLE_DAY_VIEW,
+		clampView,
+		dayWidth,
+		panTo,
+		zoomAbout,
+		type View
+	} from '$lib/domain/viewport';
+	import type { Attachment } from 'svelte/attachments';
+	import MiniMap from './MiniMap.svelte';
 	import PropertyIcon from './PropertyIcon.svelte';
+	import { isTyping } from './shortcuts';
+	import { bandLayout } from './bands';
 	import {
 		HANDLE_CURSOR,
 		applyDrag,
@@ -72,6 +91,8 @@
 		noun: string;
 		variant: 'window' | 'session';
 		background?: BackgroundSegment[][];
+		/** Time outlined as always free, e.g. Protected Time; stacked days come as one block. */
+		outlines?: Block[];
 		tooltip?: (day: Day, minute: Minute) => string[] | null;
 		/** Extra reason a geometrically mergeable selection can't merge (e.g. different Students). */
 		mergeBlocker?: (ids: string[]) => string | null;
@@ -98,6 +119,7 @@
 		noun,
 		variant,
 		background,
+		outlines = [],
 		tooltip,
 		mergeBlocker,
 		onselect,
@@ -111,9 +133,23 @@
 	}: Props = $props();
 
 	const RANGE = GRID_END - GRID_START;
-	const ROW_H = 76;
+	const sessions = $derived(variant === 'session');
+	/** The size of the area that scrolls sideways, which the week fills. */
+	let viewportW = $state(0);
+	let viewportH = $state(0);
+	/** The hour labels above the track, and the track's top and bottom border. */
+	const HEADER_H = 26;
+	const TRACK_BORDER = 2;
+	/** The week always fits the height it's given: rows share it, squishing blocks if need be. */
+	const ROW_H = $derived(Math.max(24, (viewportH - HEADER_H - TRACK_BORDER) / 5));
+	/**
+	 * Sessions carry their Students in full, so the Planner opens zoomed in to
+	 * this many pixels an hour to wrap less. Windows open on the whole day.
+	 */
+	const HOUR_W = 200;
 	const PAD = 8;
 	const LANE = 8;
+	const BAND_GAP = 3;
 	const HOURS = Array.from({ length: RANGE / 60 + 1 }, (_, i) => GRID_START + i * 60);
 	const EDGES: Handle[] = ['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br'];
 	const SIDE_EDGES: Handle[] = ['l', 'r'];
@@ -121,6 +157,67 @@
 
 	let track: HTMLDivElement | undefined = $state();
 	let root: HTMLDivElement | undefined = $state();
+	let scroller: HTMLDivElement | undefined = $state();
+
+	/** The part of the day shown across the width; null until the grid has been measured. */
+	let view = $state<View | null>(null);
+	$effect(() => {
+		if (view || viewportW === 0) return;
+		view = sessions
+			? clampView({ start: GRID_START, end: GRID_START + (viewportW / HOUR_W) * 60 })
+			: WHOLE_DAY_VIEW;
+	});
+	const canvasW = $derived(view ? dayWidth(view, viewportW) : viewportW);
+
+	// The view drives the scroll position; scrolling sideways (e.g. a trackpad) moves the view.
+	$effect(() => {
+		if (!view || !scroller) return;
+		const left = ((view.start - GRID_START) / RANGE) * canvasW;
+		if (Math.abs(scroller.scrollLeft - left) > 1) scroller.scrollLeft = left;
+	});
+	function onscroll() {
+		if (!view || !scroller) return;
+		const left = ((view.start - GRID_START) / RANGE) * canvasW;
+		if (Math.abs(scroller.scrollLeft - left) <= 1) return;
+		view = panTo(view, GRID_START + (scroller.scrollLeft / canvasW) * RANGE);
+	}
+
+	/** Zoom in (factor below 1) or out, keeping the minute under the pointer, or the middle, in place. */
+	function zoom(factor: number, clientX?: number) {
+		if (!view || !track) return;
+		const r = track.getBoundingClientRect();
+		const over = clientX !== undefined && scroller && inside(scroller, clientX);
+		const anchor = over
+			? GRID_START + ((clientX - r.left) / r.width) * RANGE
+			: (view.start + view.end) / 2;
+		view = zoomAbout(view, factor, anchor);
+	}
+	const inside = (el: HTMLElement, x: number) => {
+		const r = el.getBoundingClientRect();
+		return x >= r.left && x <= r.right;
+	};
+
+	/** ⌘/Ctrl-scroll (and trackpad pinch, which arrives as one) zooms instead of the page. */
+	const wheelZoom: Attachment<HTMLElement> = (node) => {
+		const onwheel = (e: WheelEvent) => {
+			if (!e.ctrlKey && !e.metaKey) return;
+			e.preventDefault();
+			const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+			zoom(Math.exp(Math.max(-100, Math.min(100, dy)) * 0.0025), e.clientX);
+		};
+		node.addEventListener('wheel', onwheel, { passive: false });
+		return () => node.removeEventListener('wheel', onwheel);
+	};
+
+	/** ⌘/Ctrl = and − zoom about the middle, ⌘/Ctrl 0 shows the whole day; not while typing. */
+	function zoomKeys(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey || isTyping(e) || !view) return;
+		if (e.key === '=' || e.key === '+') zoom(0.8);
+		else if (e.key === '-' || e.key === '_') zoom(1.25);
+		else if (e.key === '0') view = WHOLE_DAY_VIEW;
+		else return;
+		e.preventDefault();
+	}
 
 	type Drag =
 		| { kind: 'create' | 'erase'; from: Point; to: Point; moved: boolean }
@@ -313,6 +410,51 @@
 		return out;
 	});
 
+	/** Sessions split overlapping rows into bands instead, so each is fully readable. */
+	const bands = $derived(sessions ? bandLayout(shown) : null);
+
+	function place(item: GridItem): { top: number; height: number } {
+		const days = item.endDay - item.startDay;
+		const b = bands?.get(item.id);
+		if (b) {
+			const bandH = (ROW_H - 2 * PAD - (b.of - 1) * BAND_GAP) / b.of;
+			return {
+				top: item.startDay * ROW_H + PAD + b.band * (bandH + BAND_GAP),
+				height: Math.max(18, days * ROW_H + bandH)
+			};
+		}
+		const lane = lanes.get(item.id) ?? 0;
+		return {
+			top: item.startDay * ROW_H + PAD + lane * LANE,
+			height: Math.max(18, (days + 1) * ROW_H - 2 * PAD - lane * LANE)
+		};
+	}
+
+	/** 1 for each item whose content is taller than its block (and so scrolls inside it), keyed by id. */
+	let hidden = $state<Record<string, number>>({});
+
+	/** Notes whether a block's content overflows, re-measuring whenever the block resizes. */
+	function fit(item: GridItem): Attachment<HTMLElement> {
+		return (node) => {
+			void item.lines;
+			const measure = () => {
+				const n = node.scrollHeight > node.clientHeight + 1 ? 1 : 0;
+				if ((hidden[item.id] ?? 0) !== n) hidden[item.id] = n;
+			};
+			const observer = new ResizeObserver(measure);
+			observer.observe(node);
+			measure();
+			return () => observer.disconnect();
+		};
+	}
+
+	/** Everything an item says, for the hover tip when its block can't show it all. */
+	const fullText = (item: GridItem) => [
+		[item.title, formatRange(item.start, item.end)].filter(Boolean).join(' · '),
+		...(item.subtitle ? [item.subtitle] : []),
+		...(item.lines ?? []).map((l) => [l.name, ...l.details].join(' · '))
+	];
+
 	/** Stacking order: the smaller an item, the higher it sits. */
 	const stack = $derived(
 		new Map(
@@ -504,7 +646,16 @@
 	}
 
 	function updateTip(e: PointerEvent) {
-		if (!tooltip || (e.target as HTMLElement).closest('[data-item]')) {
+		const block = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
+		if (block) {
+			const item = shown.find((i) => i.id === block.dataset.item);
+			tip =
+				item && hidden[item.id]
+					? { x: e.clientX + 14, y: e.clientY + 14, lines: fullText(item) }
+					: null;
+			return;
+		}
+		if (!tooltip) {
 			tip = null;
 			return;
 		}
@@ -542,25 +693,10 @@
 		closeMenu();
 	}
 
-	let trackWidth = $state(0);
-	const STRIPE = 7;
-
-	/**
-	 * Every striped zone shows its own window onto one grid-sized pattern, so the
-	 * diagonals run straight across day rows and between zones with different
-	 * color combinations. Every stripe is the same width, whatever the count.
-	 */
-	function stripes(colors: string[], day: Day, start: Minute) {
-		const soft = colors.map((c) => `color-mix(in srgb, ${c} 42%, white)`);
-		if (soft.length === 1) return { color: soft[0], image: 'none', size: 'auto', position: '0 0' };
-		const stops = soft.map((c, i) => `${c} ${i * STRIPE}px ${(i + 1) * STRIPE}px`).join(', ');
-		const left = (pct(start) / 100) * trackWidth;
-		return {
-			color: 'transparent',
-			image: `repeating-linear-gradient(135deg, ${stops})`,
-			size: `${trackWidth}px ${ROW_H * 5}px`,
-			position: `${-left}px ${-day * ROW_H}px`
-		};
+	/** One green, a shade darker for each further Schedule overlapping there. */
+	function shade(count: number) {
+		const strength = Math.min(30 + (count - 1) * 18, 84);
+		return `color-mix(in srgb, ${SCHEDULE_COLOR} ${strength}%, white)`;
 	}
 
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
@@ -614,6 +750,7 @@
 			closeMenu();
 			drag = null;
 		}
+		zoomKeys(e);
 	}}
 	onpointerdown={(e) => {
 		const target = e.target as HTMLElement;
@@ -626,131 +763,162 @@
 
 <div
 	class="grid tool-{tool}"
+	class:sessions
 	bind:this={root}
 	class:dragging={dragCursor}
 	style:--drag-cursor={dragCursor}
+	{@attach wheelZoom}
 >
-	<div class="header">
-		<div class="corner"></div>
-		<div class="hours">
-			{#each HOURS as h (h)}
-				<span class="hour" style:left="{pct(h)}%">{formatTime(h)}</span>
-			{/each}
-		</div>
-	</div>
-	<div class="body">
+	<div class="frame">
 		<div class="days">
+			<!-- Down to the track's first row, below its top border. -->
+			<div style:height="{HEADER_H + TRACK_BORDER / 2}px"></div>
 			{#each DAYS as d (d)}
 				<div class="day" style:height="{ROW_H}px">{DAY_SHORT[d]}</div>
 			{/each}
 		</div>
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			class="track"
-			bind:this={track}
-			bind:clientWidth={trackWidth}
-			style:height="{ROW_H * 5}px"
-			{onpointerdown}
-			{onpointermove}
-			{onpointerup}
-			onpointercancel={() => (drag = null)}
-			onpointerleave={() => (tip = null)}
-			{oncontextmenu}
+			class="viewport"
+			bind:this={scroller}
+			bind:clientWidth={viewportW}
+			bind:clientHeight={viewportH}
+			{onscroll}
 		>
-			{#each DAYS as d (d)}
-				<div class="row" style:top="{d * ROW_H}px" style:height="{ROW_H}px"></div>
-			{/each}
+			<div class="canvas" style:width="{canvasW}px">
+				<div class="hours" style:height="{HEADER_H}px">
+					{#each HOURS as h (h)}
+						<span class="hour" style:left="{pct(h)}%">{formatTime(h)}</span>
+					{/each}
+				</div>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class="track"
+					bind:this={track}
+					style:height="{ROW_H * 5}px"
+					{onpointerdown}
+					{onpointermove}
+					{onpointerup}
+					onpointercancel={() => (drag = null)}
+					onpointerleave={() => (tip = null)}
+					{oncontextmenu}
+				>
+					{#each DAYS as d (d)}
+						<div class="row" style:top="{d * ROW_H}px" style:height="{ROW_H}px"></div>
+					{/each}
 
-			{#if background}
-				{#each background as segs, d (d)}
-					{#each segs as seg (seg.start)}
-						{@const fill = stripes(seg.colors, d as Day, seg.start)}
+					{#if background}
+						{#each background as segs, d (d)}
+							{#each segs as seg (seg.start)}
+								<div
+									class="bg"
+									style:top="{d * ROW_H}px"
+									style:height="{ROW_H}px"
+									style:left="{pct(seg.start)}%"
+									style:width="{pct(seg.end) - pct(seg.start)}%"
+									style:background-color={shade(seg.count)}
+								></div>
+							{/each}
+						{/each}
+					{/if}
+
+					{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
 						<div
-							class="bg"
-							style:top="{d * ROW_H}px"
-							style:height="{ROW_H}px"
-							style:left="{pct(seg.start)}%"
-							style:width="{pct(seg.end) - pct(seg.start)}%"
-							style:background-color={fill.color}
-							style:background-image={fill.image}
-							style:background-size={fill.size}
-							style:background-position={fill.position}
+							class="outline"
+							style:top="{block.startDay * ROW_H}px"
+							style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
+							style:left="{pct(block.start)}%"
+							style:width="{pct(block.end) - pct(block.start)}%"
+							style:border-color={PROTECTED_COLOR}
+							style:background-color="color-mix(in srgb, {PROTECTED_COLOR} 10%, transparent)"
 						></div>
 					{/each}
-				{/each}
-			{/if}
 
-			{#each shown as item (item.id)}
-				{@const lane = lanes.get(item.id) ?? 0}
-				{@const isSelected = selected.has(item.id) && !item.look}
-				<div
-					class="item {variant}"
-					class:selected={isSelected || item.look === 'copy'}
-					class:cornered={isSelected && editable && selectedIds.length === 1}
-					class:copying={item.look === 'copy'}
-					class:piece={item.look === 'piece'}
-					class:removed={item.look === 'removed'}
-					class:added={item.look === 'added'}
-					class:warning={item.warning}
-					class:muted={item.muted}
-					data-item={item.id}
-					style:--c={item.color}
-					style:left="{pct(item.start)}%"
-					style:width="{pct(item.end) - pct(item.start)}%"
-					style:top="{item.startDay * ROW_H + PAD + lane * LANE}px"
-					style:height="{Math.max(
-						18,
-						(item.endDay - item.startDay + 1) * ROW_H - 2 * PAD - lane * LANE
-					)}px"
-					style:z-index={stack.get(item.id) ?? 2}
-				>
-					<div class="content">
-						<div class="label">
-							{#if item.warning}<TriangleAlert size={12} />{/if}
-							{#each item.icons ?? [] as icon, i (i)}<PropertyIcon name={icon} size={12} />{/each}
-							{#if item.title}<strong>{item.title}</strong>{/if}
-							<span>{formatRange(item.start, item.end)}</span>
+					{#each shown as item (item.id)}
+						{@const box = place(item)}
+						{@const isSelected = selected.has(item.id) && !item.look}
+						<div
+							class="item {variant}"
+							class:selected={isSelected || item.look === 'copy'}
+							class:cornered={isSelected && editable && selectedIds.length === 1}
+							class:copying={item.look === 'copy'}
+							class:piece={item.look === 'piece'}
+							class:removed={item.look === 'removed'}
+							class:added={item.look === 'added'}
+							class:warning={item.warning}
+							class:muted={item.muted}
+							class:dashed={item.dashed}
+							data-item={item.id}
+							style:--c={item.color}
+							style:--fg={variant === 'session' ? textOn(item.color) : undefined}
+							style:left="{pct(item.start)}%"
+							style:width="{pct(item.end) - pct(item.start)}%"
+							style:top="{box.top}px"
+							style:height="{box.height}px"
+							style:z-index={stack.get(item.id) ?? 2}
+						>
+							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
+								<div class="label">
+									{#if item.warning}<TriangleAlert size={12} />{/if}
+									{#each item.icons ?? [] as icon, i (i)}<PropertyIcon
+											name={icon}
+											size={12}
+										/>{/each}
+									{#if item.title}<strong>{item.title}</strong>{/if}
+									<span>{formatRange(item.start, item.end)}</span>
+								</div>
+								{#if item.subtitle}<div class="sub">{item.subtitle}</div>{/if}
+								{#each item.lines ?? [] as line, i (i)}
+									<div class="line">
+										<span class="name">{line.name}</span>{#if line.details.length}<span
+												class="detail">{' · ' + line.details.join(' · ')}</span
+											>{/if}
+									</div>
+								{/each}
+							</div>
+							{#if editable && !item.look}
+								<!-- With several selected, only side edges resize (together); no vertical resizing. -->
+								{#each isSelected && selectedIds.length > 1 ? SIDE_EDGES : EDGES as h (h)}
+									<div class="handle h-{h}" data-handle={h} style:cursor={HANDLE_CURSOR[h]}></div>
+								{/each}
+								{#if isSelected}
+									<!-- Several selected resize only sideways, so only the side knobs show. -->
+									{#each selectedIds.length === 1 ? ['tl', 'tr', 'bl', 'br'] : ['l', 'r'] as c (c)}<span
+											class="knob k-{c}"
+										></span>{/each}
+								{/if}
+							{/if}
 						</div>
-						{#if item.subtitle}<div class="sub">{item.subtitle}</div>{/if}
-					</div>
-					{#if editable && !item.look}
-						<!-- With several selected, only side edges resize (together); no vertical resizing. -->
-						{#each isSelected && selectedIds.length > 1 ? SIDE_EDGES : EDGES as h (h)}
-							<div class="handle h-{h}" data-handle={h} style:cursor={HANDLE_CURSOR[h]}></div>
-						{/each}
-						{#if isSelected}
-							<!-- Several selected resize only sideways, so only the side knobs show. -->
-							{#each selectedIds.length === 1 ? ['tl', 'tr', 'bl', 'br'] : ['l', 'r'] as c (c)}<span
-									class="knob k-{c}"
-								></span>{/each}
-						{/if}
+					{/each}
+
+					{#if ghost}
+						<div
+							class="ghost {ghost.kind}"
+							style:top="{ghost.startDay * ROW_H + PAD}px"
+							style:height="{(ghost.endDay - ghost.startDay + 1) * ROW_H - 2 * PAD}px"
+							style:left="{pct(ghost.start)}%"
+							style:width="{pct(ghost.end) - pct(ghost.start)}%"
+						>
+							<span>{formatRange(ghost.start, ghost.end)}</span>
+						</div>
+					{/if}
+
+					{#if marquee}
+						<div
+							class="marquee"
+							style:left="{marquee.left}px"
+							style:top="{marquee.top}px"
+							style:width="{marquee.width}px"
+							style:height="{marquee.height}px"
+						></div>
 					{/if}
 				</div>
-			{/each}
-
-			{#if ghost}
-				<div
-					class="ghost {ghost.kind}"
-					style:top="{ghost.startDay * ROW_H + PAD}px"
-					style:height="{(ghost.endDay - ghost.startDay + 1) * ROW_H - 2 * PAD}px"
-					style:left="{pct(ghost.start)}%"
-					style:width="{pct(ghost.end) - pct(ghost.start)}%"
-				>
-					<span>{formatRange(ghost.start, ghost.end)}</span>
-				</div>
-			{/if}
-
-			{#if marquee}
-				<div
-					class="marquee"
-					style:left="{marquee.left}px"
-					style:top="{marquee.top}px"
-					style:width="{marquee.width}px"
-					style:height="{marquee.height}px"
-				></div>
-			{/if}
+			</div>
 		</div>
 	</div>
+
+	{#if view}
+		<MiniMap {view} {background} {outlines} {items} {variant} onview={(v) => (view = v)} />
+	{/if}
 
 	{#if menu}
 		<div
@@ -787,9 +955,13 @@
 </div>
 
 <style>
+	/* The grid fills the height it's given: the week above, the mini-map below, no vertical scroll. */
 	.grid {
 		position: relative;
-		min-width: 860px;
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
 		user-select: none;
 		--line: #e7e7ea;
 		--line-strong: #d4d4d8;
@@ -799,18 +971,28 @@
 	.grid.dragging :global(*) {
 		cursor: var(--drag-cursor) !important;
 	}
-	.header {
+	.frame {
+		flex: 1;
+		min-height: 0;
 		display: flex;
-		height: 26px;
 	}
-	.corner,
 	.days {
 		width: 52px;
 		flex: none;
 	}
+	/* Scrolls sideways when zoomed in; the mini-map is its scrollbar. */
+	.viewport {
+		flex: 1;
+		min-width: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scrollbar-width: none;
+	}
+	.viewport::-webkit-scrollbar {
+		display: none;
+	}
 	.hours {
 		position: relative;
-		flex: 1;
 	}
 	.hour {
 		position: absolute;
@@ -818,15 +1000,13 @@
 		font-size: 11px;
 		color: var(--muted);
 		top: 6px;
+		white-space: nowrap;
 	}
 	.hour:first-child {
 		transform: none;
 	}
 	.hour:last-child {
 		transform: translateX(-100%);
-	}
-	.body {
-		display: flex;
 	}
 	.day {
 		display: flex;
@@ -837,7 +1017,7 @@
 	}
 	.track {
 		position: relative;
-		flex: 1;
+		box-sizing: content-box;
 		cursor: default;
 		border: 1px solid var(--line-strong);
 		border-radius: 6px;
@@ -869,6 +1049,13 @@
 	.row:first-child {
 		border-top: none;
 	}
+	.outline {
+		position: absolute;
+		box-sizing: border-box;
+		pointer-events: none;
+		border: 2px dashed;
+		border-radius: 4px;
+	}
 	.bg {
 		position: absolute;
 		pointer-events: none;
@@ -882,11 +1069,15 @@
 		line-height: 1.3;
 		cursor: grab;
 	}
+	/* A squished block keeps everything: what doesn't fit scrolls inside it. */
 	.content {
 		position: absolute;
 		inset: 0;
 		padding: 3px 6px;
-		overflow: hidden;
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
 	}
 	.item.window {
 		background: color-mix(in srgb, var(--c) 24%, white);
@@ -894,11 +1085,17 @@
 		border-left: 4px solid var(--c);
 		color: #1f2328;
 	}
+	.item.window.dashed {
+		background: color-mix(in srgb, var(--c) 10%, white);
+		border: 2px dashed var(--c);
+	}
+	/* A Session is its Provider's color through and through. */
 	.item.session {
-		background: #273142;
-		border: 1px solid #1b2230;
-		border-left: 4px solid var(--c);
-		color: white;
+		background: var(--c);
+		border: 1px solid color-mix(in srgb, var(--c) 75%, black);
+		/* Keeps the 4px left border the corner knobs are placed against. */
+		border-left: 4px solid color-mix(in srgb, var(--c) 75%, black);
+		color: var(--fg, white);
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 	}
 	.item.selected {
@@ -909,7 +1106,7 @@
 	.item.session.selected {
 		box-shadow:
 			0 0 0 2px white,
-			0 0 0 4px #273142;
+			0 0 0 4px var(--c);
 	}
 	/*
 	 * With corner knobs showing, the ring is square so it runs straight into
@@ -929,7 +1126,7 @@
 		pointer-events: none;
 	}
 	.item.session.cornered::before {
-		border-color: #273142;
+		border-color: var(--c);
 	}
 	.item.copying {
 		opacity: 0.75;
@@ -942,7 +1139,7 @@
 		pointer-events: none;
 	}
 	.item.session.piece {
-		outline-color: #273142;
+		outline-color: var(--c);
 	}
 	.item.removed {
 		background: rgb(229 72 77 / 0.08) !important;
@@ -982,6 +1179,32 @@
 	/* Icons keep their size however narrow the block. */
 	.label :global(svg) {
 		flex: none;
+	}
+	/* Sessions wrap rather than cut anything off. */
+	.session .label {
+		flex-wrap: wrap;
+		white-space: normal;
+		column-gap: 3px;
+		row-gap: 0;
+	}
+	.session .label strong {
+		overflow-wrap: anywhere;
+	}
+	.session .label span {
+		white-space: nowrap;
+	}
+	.session .sub {
+		white-space: normal !important;
+		overflow-wrap: anywhere;
+	}
+	.session .content {
+		padding: 3px 4px;
+	}
+	.line {
+		overflow-wrap: anywhere;
+	}
+	.line .detail {
+		opacity: 0.75;
 	}
 	.sub {
 		white-space: nowrap;
@@ -1054,7 +1277,7 @@
 		z-index: 3;
 	}
 	.session .knob {
-		border-color: #273142;
+		border-color: var(--c);
 	}
 	/*
 	 * Knobs sit centred on the corners of the selection ring (2px gap + 2px ring

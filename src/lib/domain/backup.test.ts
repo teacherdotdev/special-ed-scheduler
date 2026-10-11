@@ -20,7 +20,7 @@ const data: AppData = {
 			notes: 'Articulation'
 		}
 	],
-	providers: [{ id: 'p', name: 'Elliot', color: '#e5484d', icon: 'user' }],
+	providers: [{ id: 'p', name: 'Elliot', color: '#d34247', icon: 'user' }],
 	meId: 'p'
 };
 

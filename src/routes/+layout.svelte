@@ -14,6 +14,7 @@
 	import GettingStarted from '$lib/components/GettingStarted.svelte';
 	import HelpDialog from '$lib/components/HelpDialog.svelte';
 	import ImportDialog from '$lib/components/ImportDialog.svelte';
+	import SpreadsheetDialog from '$lib/components/SpreadsheetDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import NamePrompt from '$lib/components/NamePrompt.svelte';
 	import { handleUndoKeys } from '$lib/components/shortcuts';
@@ -196,7 +197,7 @@
 
 {#if dragDepth > 0}
 	<div class="dropzone">
-		<div><FileUp size={28} /> Drop a Service Scheduler file to import it</div>
+		<div><FileUp size={28} /> Drop a Service Scheduler file or a Spreadsheet to import it</div>
 	</div>
 {/if}
 
@@ -205,6 +206,14 @@
 		file={importer.pending.file}
 		filename={importer.pending.filename}
 		onclose={() => (importer.pending = null)}
+	/>
+{/if}
+
+{#if importer.spreadsheet}
+	<SpreadsheetDialog
+		sheets={importer.spreadsheet.sheets}
+		filename={importer.spreadsheet.filename}
+		onclose={() => (importer.spreadsheet = null)}
 	/>
 {/if}
 

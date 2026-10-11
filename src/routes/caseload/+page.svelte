@@ -1,12 +1,25 @@
 <script lang="ts">
 	import { focusOnMount } from '$lib/components/focus';
 	import { tick } from 'svelte';
-	import { CheckSquare, CircleChevronDown, FileDown, FileUp, Plus, Trash2 } from '@lucide/svelte';
+	import {
+		CalendarDays,
+		CheckSquare,
+		ChevronDown,
+		CircleChevronDown,
+		FileDown,
+		FileUp,
+		ListChecks,
+		Plus,
+		Sheet,
+		Trash2,
+		Type
+	} from '@lucide/svelte';
 	import {
 		audienceMembers,
 		audienceUsesProperty,
 		normalizeText,
-		removePropertyFromAudience
+		removePropertyFromAudience,
+		textValues
 	} from '$lib/domain/audience';
 	import { clone } from '$lib/domain/clone';
 	import { sessionsFor } from '$lib/domain/freeTime';
@@ -16,6 +29,7 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
 	import PropertyIcon, { ICON_NAMES } from '$lib/components/PropertyIcon.svelte';
+	import MultiSelectCell from '$lib/components/MultiSelectCell.svelte';
 	import SelectCell from '$lib/components/SelectCell.svelte';
 	import UndoButtons from '$lib/components/UndoButtons.svelte';
 	import { importer } from '$lib/state/importer.svelte';
@@ -33,6 +47,7 @@
 	let deletingOption = $state<{ property: Property; option: string } | null>(null);
 	let deletingStudent = $state<Student | null>(null);
 	let exporting = $state(false);
+	let importing = $state(false);
 
 	async function startDraft() {
 		draft = { name: '', error: '' };
@@ -109,10 +124,8 @@
 		const copy = clone(data);
 		deleteOption(copy, property.id, option);
 		return {
-			valueCount: data.students.filter(
-				(s) =>
-					typeof s.values[property.id] === 'string' &&
-					normalizeText(s.values[property.id] as string) === normalizeText(option)
+			valueCount: data.students.filter((s) =>
+				textValues(s, property.id).some((v) => normalizeText(v) === normalizeText(option))
 			).length,
 			schedules: impactOn(copy.schedules)
 		};
@@ -130,9 +143,33 @@
 		</div>
 		<div class="head-actions">
 			<UndoButtons />
-			<button class="export" onclick={() => importer.pick()}>
-				<FileUp size={16} /> Import
-			</button>
+			<Popover bind:open={importing} align="right" minWidth={240}>
+				{#snippet trigger({ toggle })}
+					<button class="export" onclick={toggle}>
+						<FileUp size={16} /> Import <ChevronDown size={14} />
+					</button>
+				{/snippet}
+				{#snippet children({ close })}
+					<button
+						class="pick"
+						onclick={() => {
+							close();
+							importer.pick('spreadsheet');
+						}}
+					>
+						<Sheet size={14} /> Spreadsheet (CSV or Excel)
+					</button>
+					<button
+						class="pick"
+						onclick={() => {
+							close();
+							importer.pick();
+						}}
+					>
+						<FileUp size={14} /> Service Scheduler file
+					</button>
+				{/snippet}
+			</Popover>
 			<button
 				class="export"
 				disabled={data.students.length === 0}
@@ -158,6 +195,9 @@
 									<button class="header-btn" onclick={toggle}>
 										<PropertyIcon name={p.icon} size={13} />
 										{p.name}
+										{#if p.showInSessions}<span class="shown" title="Shown in Sessions"
+												><CalendarDays size={12} /></span
+											>{/if}
 									</button>
 								{/snippet}
 								{#snippet children({ close })}
@@ -185,8 +225,23 @@
 										{/each}
 									</div>
 									<div class="muted type-note">
-										{p.type === 'select' ? `Select · ${p.options.length} Options` : 'Checkbox'}
+										{p.type === 'checkbox'
+											? 'Checkbox'
+											: p.type === 'freeText'
+												? 'Text'
+												: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
 									</div>
+									<label
+										class="show-toggle"
+										title="Show each Student’s {p.name} beside their Name in the Planner, Printout and Calendar File"
+									>
+										<input
+											type="checkbox"
+											checked={p.showInSessions}
+											onchange={(e) => store.setShowInSessions(p.id, e.currentTarget.checked)}
+										/>
+										<CalendarDays size={14} /> Show in Sessions
+									</label>
 									<button
 										class="menu-danger"
 										onclick={() => {
@@ -211,8 +266,14 @@
 								<button class="pick" onclick={() => addColumn('select')}>
 									<CircleChevronDown size={14} /> Select
 								</button>
+								<button class="pick" onclick={() => addColumn('multiSelect')}>
+									<ListChecks size={14} /> Multi-select
+								</button>
 								<button class="pick" onclick={() => addColumn('checkbox')}>
 									<CheckSquare size={14} /> Checkbox
+								</button>
+								<button class="pick" onclick={() => addColumn('freeText')}>
+									<Type size={14} /> Text
 								</button>
 							{/snippet}
 						</Popover>
@@ -242,6 +303,21 @@
 										options={p.options}
 										onselect={(v) => store.setValue(s.id, p.id, v)}
 										ondeleteoption={(option) => (deletingOption = { property: p, option })}
+									/>
+								{:else if p.type === 'multiSelect'}
+									<MultiSelectCell
+										values={textValues(s, p.id)}
+										options={p.options}
+										onchange={(v) => store.setValue(s.id, p.id, v)}
+										ondeleteoption={(option) => (deletingOption = { property: p, option })}
+									/>
+								{:else if p.type === 'freeText'}
+									<input
+										class="cell"
+										value={typeof s.values[p.id] === 'string' ? (s.values[p.id] as string) : ''}
+										title={typeof s.values[p.id] === 'string' ? (s.values[p.id] as string) : ''}
+										onchange={(e) => store.setValue(s.id, p.id, e.currentTarget.value)}
+										onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
 									/>
 								{:else}
 									<label class="check">
@@ -347,8 +423,10 @@
 		}}
 	>
 		<p>
-			{optionImpact.valueCount} Student{optionImpact.valueCount === 1 ? '' : 's'} will have their {property.name}
-			cleared.
+			{optionImpact.valueCount} Student{optionImpact.valueCount === 1 ? '' : 's'}
+			{property.type === 'multiSelect'
+				? `will lose “${option}” from their ${property.name}.`
+				: `will have their ${property.name} cleared.`}
 		</p>
 		{#if optionImpact.schedules.length}
 			<p>“{option}” will be removed from these Schedules’ Conditions:</p>
@@ -552,6 +630,19 @@
 	.type-note {
 		font-size: 12px;
 		padding: 0 6px 6px;
+	}
+	.show-toggle {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 7px 8px;
+		border-top: 1px solid var(--line);
+		cursor: pointer;
+	}
+	.shown {
+		display: inline-flex;
+		margin-left: auto;
+		color: var(--muted);
 	}
 	.pick,
 	.menu-danger {

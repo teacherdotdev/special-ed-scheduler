@@ -1,8 +1,15 @@
 import { normalizeText, removePropertyFromAudience } from '$lib/domain/audience';
 import { migrateData } from '$lib/domain/migrate';
-import { deleteOption, newProperty, withOption } from '$lib/domain/options';
+import {
+	deleteOption,
+	hasOptions,
+	inOptionOrder,
+	newProperty,
+	withOption
+} from '$lib/domain/options';
 import { nextColor } from '$lib/domain/palette';
 import { findProviderByName, newProvider } from '$lib/domain/providers';
+import { applySpreadsheet, type Mapping, type Table } from '$lib/domain/spreadsheet';
 import { applyImport, type ExportChoice, type TransferFile } from '$lib/domain/transfer';
 import type {
 	AppData,
@@ -156,6 +163,11 @@ class Store {
 		this.change((d) => applyImport(d, file, choice, newId));
 	}
 
+	/** Adds a Spreadsheet's new Students in one step, so one Undo takes it all back. */
+	importSpreadsheet(table: Table, mapping: Mapping) {
+		this.change((d) => applySpreadsheet(d, table, mapping, newId));
+	}
+
 	/** Replaces everything with a backup. It's one step, so Undo brings the old data back. */
 	restoreBackup(backup: AppData) {
 		this.change((d) => {
@@ -227,7 +239,13 @@ class Store {
 	// Properties
 
 	addProperty(type: PropertyType): Property {
-		const property = newProperty(newId(), type === 'select' ? 'Select' : 'Checkbox', type);
+		const names = {
+			select: 'Select',
+			multiSelect: 'Multi-select',
+			checkbox: 'Checkbox',
+			freeText: 'Text'
+		};
+		const property = newProperty(newId(), names[type], type);
 		this.change((d) => void d.properties.push(property));
 		return property;
 	}
@@ -243,6 +261,13 @@ class Store {
 		this.change((d) => {
 			const p = d.properties.find((p) => p.id === id);
 			if (p) p.icon = icon;
+		});
+	}
+
+	setShowInSessions(id: string, show: boolean) {
+		this.change((d) => {
+			const p = d.properties.find((p) => p.id === id);
+			if (p) p.showInSessions = show;
 		});
 	}
 
@@ -283,13 +308,20 @@ class Store {
 			const s = d.students.find((s) => s.id === studentId);
 			const p = d.properties.find((p) => p.id === propertyId);
 			if (!s || !p) return;
+			if (typeof value === 'string') value = value.trim();
 			if (value === undefined || value === '' || value === false) {
 				delete s.values[propertyId];
 				return;
 			}
-			if (typeof value === 'string') {
-				p.options = withOption(p.options, value);
-				value = value.trim();
+			if (typeof value === 'string' && hasOptions(p.type)) p.options = withOption(p.options, value);
+			if (Array.isArray(value)) {
+				// Kept once each, in Option order; none left means unset.
+				p.options = value.reduce(withOption, p.options);
+				value = inOptionOrder(value.reduce(withOption, [] as string[]), p.options);
+				if (!value.length) {
+					delete s.values[propertyId];
+					return;
+				}
 			}
 			s.values[propertyId] = value;
 		});
@@ -316,7 +348,7 @@ class Store {
 				id,
 				name: 'Untitled schedule',
 				color: nextColor(d.schedules.map((s) => s.color)),
-				mode: 'deny',
+				protected: false,
 				audience: { kind: 'conditions', conditions: [] },
 				windows: []
 			})

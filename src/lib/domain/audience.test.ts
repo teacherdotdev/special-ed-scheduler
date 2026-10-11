@@ -28,6 +28,19 @@ describe('matchesAudience', () => {
 		expect(matchesAudience(stacy, a)).toBe(false);
 	});
 
+	it('matches a Multi-select if the Student has any of the given Options', () => {
+		const services = 'services';
+		const ava: Student = { id: 'a', name: 'Ava', values: { [services]: ['Speech', 'OT'] } };
+		const anyOf = (values: string[]): Audience => ({
+			kind: 'conditions',
+			conditions: [{ propertyId: services, op: 'anyOf', values }]
+		});
+		expect(matchesAudience(ava, anyOf(['ot']))).toBe(true);
+		expect(matchesAudience(ava, anyOf(['PT', 'Speech']))).toBe(true);
+		expect(matchesAudience(ava, anyOf(['PT']))).toBe(false);
+		expect(matchesAudience(stacy, anyOf(['OT']))).toBe(false);
+	});
+
 	it('requires every Condition to match', () => {
 		const a: Audience = {
 			kind: 'conditions',

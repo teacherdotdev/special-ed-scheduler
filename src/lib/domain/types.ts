@@ -4,19 +4,23 @@ export type Minute = number;
 /** 0 = Monday … 4 = Friday. */
 export type Day = 0 | 1 | 2 | 3 | 4;
 
-export type PropertyType = 'select' | 'checkbox';
+/** Text is stored as 'freeText': older data used 'text' for what is now Select (ADR-0004). */
+export type PropertyType = 'select' | 'multiSelect' | 'checkbox' | 'freeText';
 
 export interface Property {
 	id: string;
 	name: string;
 	type: PropertyType;
-	/** A Select Property's Options, kept even when no Student uses them. Empty for Checkboxes. */
+	/** A Select or Multi-select Property's Options, kept even when no Student uses them. Empty for Checkboxes and Text. */
 	options: string[];
 	/** Name of the icon shown with the Property, from the curated set. */
 	icon: string;
+	/** Whether each Student's value shows beside their Name wherever Sessions are shown. */
+	showInSessions: boolean;
 }
 
-export type PropertyValue = string | boolean;
+/** A Select's Option, a Multi-select's Options (never empty), a Checkbox's state, or Text. */
+export type PropertyValue = string | string[] | boolean;
 
 export interface Student {
 	id: string;
@@ -55,14 +59,15 @@ export interface Span {
 
 export type Window = Span;
 
-/** Allow: Students can only be seen in the marked time. Deny: they can't be seen in it. */
-export type ScheduleMode = 'allow' | 'deny';
-
 export interface Schedule {
 	id: string;
 	name: string;
 	color: string;
-	mode: ScheduleMode;
+	/**
+	 * Protected Time keeps its marked time free for its Students over every other
+	 * Schedule. Otherwise the marked time is when its Students can't be seen.
+	 */
+	protected: boolean;
 	audience: Audience;
 	windows: Window[];
 }

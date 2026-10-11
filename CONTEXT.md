@@ -23,30 +23,26 @@ Every Student in the tool, whichever Providers serve them. Which Providers serve
 _Avoid_: Roster, class, list
 
 **Name**:
-The required, unique identifier of a Student; need not be a legal name.
+The required, unique, free-text identifier of a Student; need not be a legal name. Unlike a Property, it can't be removed or left unset.
 _Avoid_: ID, label
 
 **Property**:
-A Provider-defined attribute every Student can have a value for, of type Select (one Option, e.g. Grade, Teacher) or Checkbox (e.g. EL). Properties can be added, renamed and removed; a Student may leave any Property unset.
-_Avoid_: Tag, field, attribute, boolean, text
+A Provider-defined attribute every Student can have a value for, of type Select (one Option, e.g. Grade, Teacher), Multi-select (any number of Options, e.g. Services: Speech, OT), Checkbox (e.g. EL) or Text (any free text, e.g. Room). A Multi-select with no Options chosen is unset; its Options always read in the Property's Option order. A Property's type is fixed once it's added. Properties can be added, renamed and removed; a Student may leave any Property unset. A Property can be shown in Sessions, so each Student's value appears beside their Name wherever Sessions are shown: the Planner, the Printout and the Calendar File.
+_Avoid_: Tag, field, attribute, boolean
 
 **Option**:
-One of the values a Select Property takes (e.g. "4th" for Grade). A Select Property's Options are the values its Students currently use.
+One of the values a Select or Multi-select Property takes (e.g. "4th" for Grade). Its Options are the values its Students currently use; deleting one removes it from every Student and Condition.
 _Avoid_: Tag, choice, badge
 
 ### Schedules
 
 **Schedule**:
-A named, colored weekly layer of time that applies to some Students and constrains when they can receive services.
-_Avoid_: Calendar, layer
+A named, colored weekly layer of time that applies to some Students; its marked time is when they can't be seen (e.g. Recess, Outside School Hours). Every Schedule works this way except Protected Time.
+_Avoid_: Calendar, layer, Allow Schedule, Deny Schedule, blocking schedule
 
-**Allow Schedule**:
-A Schedule whose marked time is the only time its Students can be seen (e.g. School Hours).
-_Avoid_: Availability schedule, include schedule
-
-**Deny Schedule**:
-A Schedule whose marked time is when its Students cannot be seen (e.g. Recess).
-_Avoid_: Blocking schedule, exclude schedule, busy
+**Protected Time**:
+A kind of Schedule whose marked time stays free for its Students no matter which other Schedules cover it (e.g. a speech block that must never be lost to an assembly). It never frees time taken by Sessions.
+_Avoid_: Override, Allow Schedule, exception, opening
 
 **Window**:
 One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Windows in the same Schedule may overlap; overlapping time counts once.
@@ -65,7 +61,7 @@ An Audience that matches every Student on the Caseload, present and future.
 _Avoid_: All students, select all
 
 **Condition**:
-One test on a Student's Property within an Audience: a Select Property "is any of" given Options, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition.
+One test on a Student's Property within an Audience: a Select or Multi-select Property "is any of" given Options (a Multi-select matches if the Student has at least one of them), a Text Property "is any of" given values its Students have, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition, the same way as Text.
 _Avoid_: Filter, rule, clause
 
 **Template Week**:
@@ -75,19 +71,18 @@ _Avoid_: Calendar week
 ### Planning
 
 **Free Time**:
-For one Student, the time inside every one of their Allow Schedules and outside all of their Deny Schedules and Sessions.
+For one Student, the time outside all of their Schedules, plus their Protected Time, less their Sessions.
 _Avoid_: Open time, availability
 
 **Common Free Time**:
-The time that is Free Time for every Student in a selected group.
-_Avoid_: Overlap, shared availability
+The time that is Free Time for every Student in a selected group, plus any one of their Protected Time, which stays free for the whole group whatever else covers it._Avoid_: Overlap, shared availability
 
 **Session**:
 A booked time on one or more Linked Days of the Template Week in which one or more Providers serve a group of Students. A Session is kept even if all of its Students or Providers are removed.
 _Avoid_: Event, appointment, meeting
 
 **Conflict**:
-A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. Conflicts are allowed and flagged, not prevented.
+A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. Inside any of its Students' Protected Time, no Schedule makes a Conflict for any of them; only other Sessions can. Conflicts are allowed and flagged, not prevented.
 _Avoid_: Error, clash
 
 **Planner**:
@@ -99,6 +94,18 @@ _Avoid_: Layout page, scheduling page
 **Export**:
 A file of some Schedules, a Caseload, or both, sent to a teammate so they needn't re-enter it. Importing one adds to what's there; it never carries Sessions.
 _Avoid_: Share, template
+
+**Spreadsheet**:
+A CSV or Excel file of Students from another program (e.g. a caseload or student information system), imported by matching each of its columns to Name, an existing Property, a new Property, or nothing. Importing one only adds Students whose Name isn't already on the Caseload.
+_Avoid_: CSV import, roster upload, Export
+
+**Printout**:
+The Planner's Sessions on paper (or as a PDF): the week at a glance with each Session's Students in full, then each day's Sessions with their Notes.
+_Avoid_: Export, report, PDF export
+
+**Calendar File**:
+The Planner's Sessions as a file for Google Calendar, Outlook and the like, each repeating weekly on its Linked Days. Unlike an Export, it's for a calendar app, not a teammate, and can't be imported back.
+_Avoid_: Export, ICS export, sync
 
 **Backup**:
 A file of everything in the tool, Sessions and Providers included, kept for safekeeping or to move browsers. Importing one replaces everything.
