@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { LayoutGrid, Plus, Trash2 } from '@lucide/svelte';
+	import { FileDown, FileUp, LayoutGrid, Plus, Trash2 } from '@lucide/svelte';
+	import { downloadJson } from '$lib/components/download';
 	import { focusOnMount } from '$lib/components/focus';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
@@ -8,7 +9,9 @@
 	import ProviderThumbnail from '$lib/components/ProviderThumbnail.svelte';
 	import { PALETTE } from '$lib/domain/palette';
 	import { PROVIDER_ICONS, sessionsOf, studentsServedBy } from '$lib/domain/providers';
+	import { buildExport } from '$lib/domain/transfer';
 	import type { Provider } from '$lib/domain/types';
+	import { importer } from '$lib/state/importer.svelte';
 	import { plannerUi } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
 
@@ -34,6 +37,10 @@
 			return;
 		}
 		store.addProvider(newName);
+		closeAdding();
+	}
+
+	function closeAdding() {
 		newName = '';
 		adding = false;
 		nameError = null;
@@ -50,6 +57,21 @@
 		input.value = p.name;
 	}
 
+	const today = () => new Date().toISOString().slice(0, 10);
+	const slug = (name: string) =>
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-|-$/g, '') || 'provider';
+
+	function exportWeeks(list: Provider[], filename: string) {
+		const providerIds = list.map((p) => p.id);
+		downloadJson(
+			filename,
+			buildExport(store.data, { includeCaseload: false, scheduleIds: [], providerIds })
+		);
+	}
+
 	function planFor(p: Provider) {
 		plannerUi.planningFor = p.id === data.meId ? '' : p.id;
 		plannerUi.selected = [];
@@ -61,9 +83,19 @@
 <div class="page">
 	<div class="page-head">
 		<h1>Providers</h1>
-		<button class="primary new" onclick={() => (adding = true)}>
-			<Plus size={16} /> New Provider
-		</button>
+		<div class="actions">
+			<button class="new" onclick={() => importer.pick()}><FileUp size={16} /> Import</button>
+			<button
+				class="new"
+				disabled={data.providers.length === 0}
+				onclick={() => exportWeeks(providers, `providers-${today()}.json`)}
+			>
+				<FileDown size={16} /> Export all
+			</button>
+			<button class="primary new" onclick={() => (adding = true)}>
+				<Plus size={16} /> New Provider
+			</button>
+		</div>
 	</div>
 
 	<p class="muted intro">
@@ -72,26 +104,6 @@
 	</p>
 
 	<div class="cards">
-		{#if adding}
-			<div class="card adding">
-				<input
-					placeholder="Provider’s name"
-					aria-label="New Provider’s name"
-					use:focusOnMount
-					bind:value={newName}
-					onkeydown={(e) => {
-						if (e.key === 'Enter') add();
-						if (e.key === 'Escape') adding = false;
-					}}
-				/>
-				{#if nameError?.id === 'new'}<p class="error">{nameError.text}</p>{/if}
-				<div class="row">
-					<button onclick={() => ((adding = false), (nameError = null))}>Cancel</button>
-					<button class="primary" disabled={!newName.trim()} onclick={add}>Add</button>
-				</div>
-			</div>
-		{/if}
-
 		{#each providers as p (p.id)}
 			{@const sessions = sessionsOf(p.id, data.sessions)}
 			{@const students = studentsServedBy(p.id, data.sessions).size}
@@ -165,11 +177,26 @@
 					<button class="plan" onclick={() => planFor(p)}>
 						<LayoutGrid size={14} /> Plan for {isMe ? 'me' : p.name}
 					</button>
-					{#if !isMe}
-						<button class="icon remove" aria-label="Remove {p.name}" onclick={() => (removing = p)}>
-							<Trash2 size={15} />
+					<div class="tools">
+						<button
+							class="icon tool"
+							aria-label="Export {p.name}’s week"
+							title="Export week"
+							onclick={() => exportWeeks([p], `${slug(p.name)}-week.json`)}
+						>
+							<FileDown size={15} />
 						</button>
-					{/if}
+						{#if !isMe}
+							<button
+								class="icon tool remove"
+								aria-label="Remove {p.name}"
+								title="Remove"
+								onclick={() => (removing = p)}
+							>
+								<Trash2 size={15} />
+							</button>
+						{/if}
+					</div>
 				</div>
 			</div>
 		{/each}
@@ -201,7 +228,31 @@
 	</Modal>
 {/if}
 
+{#if adding}
+	<Modal
+		title="New Provider"
+		confirmLabel="Add Provider"
+		disabled={!newName.trim()}
+		oncancel={closeAdding}
+		onconfirm={add}
+	>
+		<input
+			class="new-name"
+			placeholder="Provider’s name"
+			aria-label="New Provider’s name"
+			use:focusOnMount
+			bind:value={newName}
+			onkeydown={(e) => e.key === 'Enter' && add()}
+		/>
+		{#if nameError?.id === 'new'}<p class="error">{nameError.text}</p>{/if}
+	</Modal>
+{/if}
+
 <style>
+	.actions {
+		display: flex;
+		gap: 8px;
+	}
 	.new {
 		display: flex;
 		align-items: center;
@@ -225,10 +276,6 @@
 		border-left: 5px solid var(--c);
 		border-radius: 10px;
 		padding: 14px 16px;
-	}
-	.card.adding {
-		border-left-color: var(--line);
-		justify-content: center;
 	}
 	.top {
 		display: flex;
@@ -287,8 +334,11 @@
 		justify-content: space-between;
 		gap: 8px;
 	}
-	.adding .row {
-		justify-content: flex-end;
+	.new-name {
+		width: 100%;
+		box-sizing: border-box;
+		font-size: 15px;
+		margin: 4px 0 2px;
 	}
 	.plan {
 		display: flex;
@@ -299,7 +349,11 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.remove {
+	.tools {
+		display: flex;
+		flex: none;
+	}
+	.tool {
 		color: var(--muted);
 	}
 	.remove:hover {
