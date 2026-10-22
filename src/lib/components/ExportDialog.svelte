@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { providerLabel } from '$lib/domain/providers';
 	import { buildExport, type ExportChoice } from '$lib/domain/transfer';
 	import { store } from '$lib/state/store.svelte';
 	import { downloadJson } from './download';
@@ -11,30 +12,36 @@
 	let includeCaseload = $state(initial.includeCaseload);
 	// svelte-ignore state_referenced_locally
 	let scheduleIds = $state([...initial.scheduleIds]);
+	// svelte-ignore state_referenced_locally
+	let providerIds = $state([...(initial.providerIds ?? [])]);
 
 	const data = $derived(store.data);
 	const allSelected = $derived(
 		data.schedules.length > 0 && data.schedules.every((s) => scheduleIds.includes(s.id))
 	);
+	const allProviders = $derived(
+		data.providers.length > 0 && data.providers.every((p) => providerIds.includes(p.id))
+	);
 
-	function toggle(id: string) {
-		scheduleIds = scheduleIds.includes(id)
-			? scheduleIds.filter((x) => x !== id)
-			: [...scheduleIds, id];
-	}
+	const toggled = (ids: string[], id: string) =>
+		ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 
 	function filename() {
+		const parts = [
+			includeCaseload && 'caseload',
+			scheduleIds.length && 'schedules',
+			providerIds.length && 'providers'
+		].filter(Boolean);
 		const what =
-			includeCaseload && scheduleIds.length
-				? 'caseload-and-schedules'
-				: includeCaseload
-					? 'caseload'
-					: 'schedules';
+			parts.length > 1 ? `${parts.slice(0, -1).join('-')}-and-${parts.at(-1)}` : parts[0];
 		return `${what}-${new Date().toISOString().slice(0, 10)}.json`;
 	}
 
 	function exportNow() {
-		downloadJson(filename(), buildExport(store.data, { includeCaseload, scheduleIds }));
+		downloadJson(
+			filename(),
+			buildExport(store.data, { includeCaseload, scheduleIds, providerIds })
+		);
 		onclose();
 	}
 </script>
@@ -42,13 +49,13 @@
 <Modal
 	title="Export"
 	confirmLabel="Download file"
-	disabled={!includeCaseload && scheduleIds.length === 0}
+	disabled={!includeCaseload && scheduleIds.length === 0 && providerIds.length === 0}
 	oncancel={onclose}
 	onconfirm={exportNow}
 >
 	<p class="muted">
 		Send the file to teammates so they can import it instead of re-entering everything. Sessions are
-		never included.
+		included only for the Providers you choose.
 	</p>
 
 	<label class="row strong">
@@ -76,7 +83,7 @@
 					<input
 						type="checkbox"
 						checked={scheduleIds.includes(s.id)}
-						onchange={() => toggle(s.id)}
+						onchange={() => (scheduleIds = toggled(scheduleIds, s.id))}
 					/>
 					<span class="swatch" style:background={SCHEDULE_COLOR}></span>
 					{s.name}
@@ -85,10 +92,42 @@
 		</div>
 	</div>
 
-	{#if !includeCaseload && scheduleIds.length}
+	<div class="group">
+		<label class="row strong">
+			<input
+				type="checkbox"
+				checked={allProviders}
+				disabled={data.providers.length === 0}
+				onchange={() => (providerIds = allProviders ? [] : data.providers.map((p) => p.id))}
+			/>
+			Providers’ weeks
+			<span class="muted">{providerIds.length} of {data.providers.length}</span>
+		</label>
+		<div class="list">
+			{#each data.providers as p (p.id)}
+				<label class="row">
+					<input
+						type="checkbox"
+						checked={providerIds.includes(p.id)}
+						onchange={() => (providerIds = toggled(providerIds, p.id))}
+					/>
+					<span class="swatch round" style:background={p.color}></span>
+					{providerLabel(p, data.meId)}
+				</label>
+			{/each}
+		</div>
+	</div>
+
+	{#if !includeCaseload && (scheduleIds.length || providerIds.length)}
 		<p class="muted note">
-			Properties the chosen Schedules’ Audiences use are included, so they keep matching the right
-			Students after import.
+			{#if scheduleIds.length}
+				Properties the chosen Schedules’ Audiences use are included, so they keep matching the right
+				Students after import.
+			{/if}
+			{#if providerIds.length}
+				The Students in the chosen Providers’ Sessions are included, so teammates who don’t have
+				them yet get them too.
+			{/if}
 		</p>
 	{/if}
 </Modal>
@@ -120,6 +159,9 @@
 		height: 11px;
 		border-radius: 3px;
 		flex: none;
+	}
+	.swatch.round {
+		border-radius: 999px;
 	}
 	.note {
 		font-size: 12px;

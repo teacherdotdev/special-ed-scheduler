@@ -15,18 +15,18 @@
 	let includeCaseload = $state(hasCaseload);
 	// Schedules whose name is already taken start unchecked, to avoid accidental duplicates.
 	let scheduleIds = $state(plan.schedules.filter((s) => !s.exists).map((s) => s.id));
+	// Re-importing a Provider's week is how it's kept up to date, so they all start checked.
+	let providerIds = $state(plan.providers.map((p) => p.id));
 
 	const newStudents = plan.students.filter((s) => !s.exists).length;
 	const newProperties = plan.propertyMatches.filter((m) => m.existingId === null);
 
-	function toggle(id: string) {
-		scheduleIds = scheduleIds.includes(id)
-			? scheduleIds.filter((x) => x !== id)
-			: [...scheduleIds, id];
-	}
+	const toggled = (ids: string[], id: string) =>
+		ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	function importNow() {
-		store.importFile(file, { includeCaseload, scheduleIds });
+		store.importFile(file, { includeCaseload, scheduleIds, providerIds });
 		onclose();
 	}
 </script>
@@ -34,7 +34,7 @@
 <Modal
 	title="Import {filename}"
 	confirmLabel="Import"
-	disabled={!includeCaseload && scheduleIds.length === 0}
+	disabled={!includeCaseload && scheduleIds.length === 0 && providerIds.length === 0}
 	oncancel={onclose}
 	onconfirm={importNow}
 >
@@ -57,7 +57,7 @@
 					<input
 						type="checkbox"
 						checked={scheduleIds.includes(s.id)}
-						onchange={() => toggle(s.id)}
+						onchange={() => (scheduleIds = toggled(scheduleIds, s.id))}
 					/>
 					<span class="swatch" style:background={SCHEDULE_COLOR}></span>
 					{s.name}
@@ -65,6 +65,33 @@
 				</label>
 			{/each}
 		</div>
+	{/if}
+
+	{#if plan.providers.length}
+		<div class="row strong">Providers’ weeks</div>
+		<div class="list">
+			{#each plan.providers as p (p.id)}
+				<label class="row">
+					<input
+						type="checkbox"
+						checked={providerIds.includes(p.id)}
+						onchange={() => (providerIds = toggled(providerIds, p.id))}
+					/>
+					<span class="swatch round" style:background={p.color}></span>
+					{p.name}{p.existingId && p.existingId === store.data.meId ? ' (you)' : ''}
+					<span class="muted count">{plural(p.sessions, 'Session')}</span>
+					{#if p.existingSessions}
+						<span class="exists">replaces their {plural(p.existingSessions, 'Session')}</span>
+					{:else if !p.existingId}
+						<span class="muted count">new Provider</span>
+					{/if}
+				</label>
+			{/each}
+		</div>
+		<p class="muted note">
+			Students in these Sessions who aren’t on your Caseload yet will be added. You can undo the
+			import.
+		</p>
 	{/if}
 
 	{#if newProperties.length}
@@ -100,6 +127,12 @@
 		height: 11px;
 		border-radius: 3px;
 		flex: none;
+	}
+	.swatch.round {
+		border-radius: 999px;
+	}
+	.count {
+		font-size: 12px;
 	}
 	.exists {
 		font-size: 12px;

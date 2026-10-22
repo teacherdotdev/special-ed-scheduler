@@ -92,7 +92,11 @@ _Avoid_: Layout page, scheduling page
 ### Sharing
 
 **Export**:
-A file of some Schedules, a Caseload, or both, sent to a teammate so they needn't re-enter it. Importing one adds to what's there; it never carries Sessions.
+A file of some Schedules, a Caseload, some Providers' Weeks, or any mix, sent to a teammate so they needn't re-enter it. Importing one adds to what's there, except that an imported Provider's Week replaces the one already there.
+
+**Provider's Week**:
+All the Sessions one Provider serves, carried in an Export with the Students in them. Re-importing a newer Export of the same Provider (matched by name) brings their Week up to date.
+_Avoid_: Provider schedule (Schedules are something else)
 _Avoid_: Share, template
 
 **Spreadsheet**:

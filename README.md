@@ -2,7 +2,7 @@
 
 Layer the weekly Schedules that constrain a Provider's Caseload (school hours, recess, lunch, class blocks) and book Sessions into the time Students have free in common. Vocabulary lives in [CONTEXT.md](./CONTEXT.md); decisions in [docs/adr](./docs/adr).
 
-All data stays in the browser's local storage (ADR-0001). To share, Providers export a file (Caseload, chosen Schedules, or both; never Sessions) from the Caseload or Schedules page, and teammates import it with the header's Import button or by dropping it onto the app. Properties are matched by name, so imported Audiences keep working.
+All data stays in the browser's local storage (ADR-0001). To share, Providers export a file (Caseload, chosen Schedules, chosen Providers' weeks, or any mix) from the Caseload, Schedules or Providers page, and teammates import it with the header's Import button or by dropping it onto the app. Properties, Students and Providers are matched by name, so imported Audiences keep working, and importing a Provider's week replaces the one already there.
 
 To try the app with sample data, drop [`demo/demo-caseload-and-schedules.json`](./demo/demo-caseload-and-schedules.json) onto it.
 

@@ -305,3 +305,71 @@ describe('Schedule colors', () => {
 		expect(file.schedules?.[0].color).toBe('#5b6b82');
 	});
 });
+
+describe('Provider weeks', () => {
+	function withProviders(): AppData {
+		const data = source();
+		data.providers = [
+			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic' },
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear' }
+		];
+		data.sessions = [
+			{ ...data.sessions[0], id: 'x1', studentIds: ['s1'], providerIds: ['pa'] },
+			{ ...data.sessions[0], id: 'x2', studentIds: ['s1', 's2'], providerIds: ['pa', 'pb'] },
+			{ ...data.sessions[0], id: 'x3', studentIds: ['s2'], providerIds: ['pb'] }
+		];
+		return data;
+	}
+	const choice = { includeCaseload: false, scheduleIds: [], providerIds: ['pa'] };
+
+	it('exports a Provider’s Sessions with their Students by Name', () => {
+		const file = buildExport(withProviders(), choice);
+		expect(file.providers?.map((p) => p.name)).toEqual(['Ana']);
+		expect(file.sessions?.map((s) => s.studentNames)).toEqual([['Iris'], ['Iris', 'Lena']]);
+		expect(file.sessions?.every((s) => s.providerIds.join() === 'pa')).toBe(true);
+		expect(file.sessionStudents?.map((s) => s.name)).toEqual(['Iris', 'Lena']);
+		expect(file.properties.map((p) => p.name)).toEqual(['Grade', 'EL']);
+		expect(file.students).toBeUndefined();
+	});
+
+	it('adds a new Provider with their week and any missing Students', () => {
+		const file = roundTrip(buildExport(withProviders(), choice));
+		const target = teammate();
+		applyImport(target, file, choice, ids('n'));
+
+		expect(target.providers).toMatchObject([{ name: 'Ana', color: '#a00', icon: 'mic' }]);
+		expect(target.students.map((s) => s.name)).toEqual(['IRIS', 'Lena']);
+		expect(target.students[0].values).toEqual({ room: '12' });
+		expect(target.students[1].values).toEqual({ grade2: '5th' });
+		const [ana] = target.providers;
+		expect(target.sessions.map((s) => s.studentIds)).toEqual([['a'], ['a', target.students[1].id]]);
+		expect(target.sessions.every((s) => s.providerIds.join() === ana.id)).toBe(true);
+	});
+
+	it('replaces an existing Provider’s week, keeping Sessions shared with others', () => {
+		const file = roundTrip(buildExport(withProviders(), choice));
+		const target = withProviders();
+		target.providers[0].name = 'ana';
+		const before = planImport(target, file).providers[0];
+		expect(before).toMatchObject({ existingId: 'pa', existingSessions: 2, sessions: 2 });
+
+		applyImport(target, file, choice, ids('n'));
+		expect(target.providers).toHaveLength(2);
+		expect(target.sessions.map((s) => s.id)).not.toContain('x1');
+		expect(target.sessions.find((s) => s.id === 'x2')?.providerIds).toEqual(['pb']);
+		expect(target.sessions.find((s) => s.id === 'x3')).toBeDefined();
+		expect(target.sessions.filter((s) => s.providerIds.includes('pa'))).toHaveLength(2);
+
+		applyImport(target, file, choice, ids('m'));
+		expect(target.sessions.filter((s) => s.providerIds.includes('pa'))).toHaveLength(2);
+	});
+
+	it('leaves Providers and Sessions alone unless chosen', () => {
+		const file = roundTrip(buildExport(withProviders(), choice));
+		const target = teammate();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: [] }, ids('n'));
+		expect(target.providers).toEqual([]);
+		expect(target.sessions).toEqual([]);
+		expect(target.students).toHaveLength(1);
+	});
+});
