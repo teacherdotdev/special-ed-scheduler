@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
+	import { Ban, CircleAlert, ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
 	import { audienceMembers, hasNoAudience } from '$lib/domain/audience';
-	import { scheduleColor } from '$lib/domain/palette';
+	import { PROTECTED_COLOR, tierColor } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
-	import type { Day, Window } from '$lib/domain/types';
+	import type { Day, Tier, Window } from '$lib/domain/types';
 	import ConditionsEditor from '$lib/components/ConditionsEditor.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
@@ -29,10 +29,15 @@
 	const items = $derived(
 		(schedule?.windows ?? []).map((w) => ({
 			...w,
-			color: scheduleColor(schedule!),
+			color: schedule!.protected ? PROTECTED_COLOR : tierColor(w.tier),
+			// Protected Time ignores tiers, so they aren't shown or offered.
+			tier: schedule!.protected ? undefined : w.tier,
 			dashed: schedule!.protected
 		}))
 	);
+
+	/** What new Windows are drawn as, remembered for each Schedule. */
+	const drawTier = $derived<Tier>((schedule && editorUi.drawTier[schedule.id]) ?? 'busy');
 
 	function setWindows(windows: Window[]) {
 		if (schedule) store.setWindows(schedule.id, windows);
@@ -40,12 +45,17 @@
 
 	function oncreate(rect: GridRect) {
 		const id = newId();
-		setWindows([...schedule!.windows, { id, ...rect }]);
+		setWindows([...schedule!.windows, { id, ...rect, tier: drawTier }]);
 		selectedIds = [id];
 	}
 
 	function onduplicate(copies: RectChange[]) {
-		const added = copies.map((c) => ({ ...c.rect, id: newId() }));
+		const tierOf = new Map(schedule!.windows.map((w) => [w.id, w.tier]));
+		const added = copies.map((c) => ({
+			...c.rect,
+			id: newId(),
+			tier: tierOf.get(c.id) ?? drawTier
+		}));
 		setWindows([...schedule!.windows, ...added]);
 		selectedIds = added.map((w) => w.id);
 	}
@@ -81,7 +91,11 @@
 		selectedIds = [keep];
 	}
 
-	/** Switching keeps the Windows exactly as drawn. */
+	function ontier(ids: string[], tier: Tier) {
+		setWindows(schedule!.windows.map((w) => (ids.includes(w.id) ? { ...w, tier } : w)));
+	}
+
+	/** Switching keeps the Windows exactly as drawn, tiers included. */
 	function setProtected(on: boolean) {
 		store.updateSchedule(schedule!.id, (s) => (s.protected = on));
 	}
@@ -103,6 +117,13 @@
 			selectAll: () => (selectedIds = schedule.windows.map((w) => w.id))
 		})}
 />
+
+{#snippet tierActions()}
+	<button onclick={() => ontier(selectedIds, 'busy')}><Ban size={14} /> Busy</button>
+	<button onclick={() => ontier(selectedIds, 'nonPreferred')}>
+		<CircleAlert size={14} /> Non-preferred
+	</button>
+{/snippet}
 
 {#if !schedule}
 	<div class="page">
@@ -136,13 +157,13 @@
 					</label>
 					<InfoTip
 						label="What is Protected Time?"
-						text="Protected Time keeps its marked time free for its Students no matter which other Schedules cover it, like punching a hole through them all. It never frees time already taken by a Session."
+						text="Protected Time keeps its marked time free for its own Students no matter which other Schedules cover it, like punching a hole through their Schedules. It doesn’t free the time for other Students they’re grouped with, and never frees time already taken by a Session."
 					/>
 				</div>
 				<p class="muted help">
 					{schedule.protected
 						? 'The marked time stays free for these Students over every other Schedule.'
-						: 'Students can’t be seen during the marked time.'}
+						: 'Students can’t be seen in Busy Windows, and would rather not be in Non-preferred ones. Right-click a Window to switch it.'}
 				</p>
 			</section>
 
@@ -203,9 +224,23 @@
 					onmerge: () => grid?.mergeSelection(),
 					onmergehover: (on) => grid?.previewMerge(on),
 					ondelete: () => ondelete(selectedIds),
-					onclear: () => (selectedIds = [])
+					onclear: () => (selectedIds = []),
+					actions: schedule.protected ? undefined : tierActions
 				}}
-			/>
+			>
+				{#if !schedule.protected}
+					<label class="draw-as">
+						Draw as
+						<select
+							value={drawTier}
+							onchange={(e) => (editorUi.drawTier[schedule.id] = e.currentTarget.value as Tier)}
+						>
+							<option value="busy">Busy</option>
+							<option value="nonPreferred">Non-preferred</option>
+						</select>
+					</label>
+				{/if}
+			</GridToolbar>
 			<div class="scroll">
 				<TimeGrid
 					bind:this={grid}
@@ -222,6 +257,7 @@
 					{onduplicate}
 					{ondelete}
 					{onmerge}
+					ontier={schedule.protected ? undefined : ontier}
 				/>
 			</div>
 		</div>
@@ -369,6 +405,14 @@
 		display: flex;
 		flex-direction: column;
 		padding: 18px 24px;
+	}
+	.draw-as {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 13px;
+		font-weight: 500;
+		white-space: nowrap;
 	}
 	.scroll {
 		flex: 1;

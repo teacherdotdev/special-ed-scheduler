@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Combine, Eraser, MousePointer2, Pencil, SquarePlus, Trash2, X } from '@lucide/svelte';
+	import type { Snippet } from 'svelte';
 	import UndoButtons from './UndoButtons.svelte';
 	import type { Tool } from './TimeGrid.svelte';
 
@@ -12,13 +13,22 @@
 		onmergehover: (on: boolean) => void;
 		ondelete: () => void;
 		onclear: () => void;
+		/** More actions on the selection, before Merge. */
+		actions?: Snippet;
 	}
 
 	let {
 		tool = $bindable(),
 		noun,
-		selection
-	}: { tool: Tool; noun: string; selection?: Selection } = $props();
+		selection,
+		children
+	}: {
+		tool: Tool;
+		noun: string;
+		selection?: Selection;
+		/** More controls after Undo, e.g. what new Windows are drawn as. */
+		children?: Snippet;
+	} = $props();
 
 	const alt =
 		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt';
@@ -68,9 +78,11 @@
 		{/each}
 	</div>
 	<UndoButtons />
+	{@render children?.()}
 	{#if selection && selection.count > 1}
 		<div class="selection">
 			<span>{selection.count} {noun}s selected</span>
+			{@render selection.actions?.()}
 			<button
 				disabled={!!selection.mergeReason}
 				title={selection.mergeReason ?? `Merge into one ${noun}`}
@@ -119,7 +131,7 @@
 		font-size: 13px;
 		font-weight: 500;
 	}
-	.selection button:not(.icon) {
+	.selection :global(button:not(.icon)) {
 		display: flex;
 		align-items: center;
 		gap: 5px;
