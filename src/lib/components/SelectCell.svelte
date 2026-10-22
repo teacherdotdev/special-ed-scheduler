@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flushSync } from 'svelte';
+	import { typedChar } from './cellKeys';
 	import { focusOnMount } from './focus';
 	import { Check, Plus, Trash2, X } from '@lucide/svelte';
 	import { normalizeText } from '$lib/domain/audience';
@@ -18,6 +20,7 @@
 	let open = $state(false);
 	let query = $state('');
 	let active = $state(0);
+	let cell: HTMLButtonElement | undefined = $state();
 
 	const matches = $derived(options.filter((o) => normalizeText(o).includes(normalizeText(query))));
 	const canCreate = $derived(query.trim() !== '' && !findOption(options, query));
@@ -33,13 +36,40 @@
 		}
 	});
 
+	/** Close and put focus back on the cell, so typing and Tab carry on from there. */
+	function finish() {
+		flushSync(() => (open = false));
+		cell?.focus();
+	}
+
 	function choose(label: string) {
 		onselect(label);
-		open = false;
+		finish();
+	}
+
+	/** Typing into the cell (or Alt+Down) opens it to search, like a spreadsheet; Backspace clears it. */
+	function oncellkeydown(e: KeyboardEvent) {
+		const char = typedChar(e);
+		if (char && (char !== ' ' || open)) {
+			// Keys typed before the search box takes focus still count.
+			query = open ? query + char : char;
+			active = 0;
+			open = true;
+		} else if (e.key === 'ArrowDown' && e.altKey && !open) open = true;
+		else if ((e.key === 'Backspace' || e.key === 'Delete') && !open && value) onselect(undefined);
+		else return;
+		e.preventDefault();
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'ArrowDown') active = Math.min(rows.length - 1, active + 1);
+		if (e.key === 'Tab') {
+			// Keep what was typed, then let Tab move on from the cell.
+			if (query.trim() && rows[active]) onselect(rows[active].label);
+			finish();
+			return;
+		}
+		if (e.key === 'Escape') finish();
+		else if (e.key === 'ArrowDown') active = Math.min(rows.length - 1, active + 1);
 		else if (e.key === 'ArrowUp') active = Math.max(0, active - 1);
 		else if (e.key === 'Enter' && rows[active]) choose(rows[active].label);
 		else if (e.key === 'Backspace' && query === '' && value) onselect(undefined);
@@ -50,7 +80,7 @@
 
 <Popover bind:open block minWidth={240}>
 	{#snippet trigger({ toggle })}
-		<button class="cell" onclick={toggle}>
+		<button class="cell" bind:this={cell} onclick={toggle} onkeydown={oncellkeydown}>
 			{#if value}<OptionBadge label={value} />{/if}
 		</button>
 	{/snippet}
