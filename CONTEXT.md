@@ -37,16 +37,24 @@ _Avoid_: Tag, choice, badge
 ### Schedules
 
 **Schedule**:
-A named, colored weekly layer of time that applies to some Students; its marked time is when they can't be seen (e.g. Recess, Outside School Hours). Every Schedule works this way except Protected Time.
+A named weekly layer of time that applies to some Students; its Windows mark when they can't be seen (Busy) or would rather not be (Non-preferred), e.g. Recess, Outside School Hours. Every Schedule works this way except Protected Time.
 _Avoid_: Calendar, layer, Allow Schedule, Deny Schedule, blocking schedule
 
 **Protected Time**:
-A kind of Schedule whose marked time stays free for its Students no matter which other Schedules cover it (e.g. a speech block that must never be lost to an assembly). It never frees time taken by Sessions.
+A kind of Schedule whose marked time stays free for its own Students, whether other Schedules mark it Busy or Non-preferred (e.g. a speech block that must never be lost to an assembly). It frees time only for the Students it applies to, never for others they're grouped with, and never frees time taken by Sessions.
 _Avoid_: Override, Allow Schedule, exception, opening
 
 **Window**:
-One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Windows in the same Schedule may overlap; overlapping time counts once.
+One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days, and either Busy or Non-preferred. Windows in the same Schedule may overlap; overlapping time counts once, as Busy if any of them is. A Protected Time Window keeps its tier, but the tier has no effect.
 _Avoid_: Block, slot, event, span
+
+**Busy**:
+A Window's default tier: its Students can't be seen then.
+_Avoid_: Blocked, unavailable, hard
+
+**Non-preferred**:
+A Window's other tier: its Students could be seen then, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
+_Avoid_: Warning, soft, preferred-not, avoid
 
 **Linked Days**:
 The contiguous run of weekdays a Window (or Session) covers together, so editing its time on one changes it on all (e.g. Mon–Fri, or Thu–Fri).
@@ -71,22 +79,23 @@ _Avoid_: Calendar week
 ### Planning
 
 **Free Time**:
-For one Student, the time outside all of their Schedules, plus their Protected Time, less their Sessions.
+For one Student, the time outside all of their Busy and Non-preferred Windows, plus their Protected Time, less their Sessions. Overlapping Schedules make a Student no more Busy than one.
 _Avoid_: Open time, availability
 
 **Common Free Time**:
-The time that is Free Time for every Student in a selected group, plus any one of their Protected Time, which stays free for the whole group whatever else covers it._Avoid_: Overlap, shared availability
+The time that is Free Time for every Student in a selected group. One Student's Protected Time doesn't make it free for the others.
+_Avoid_: Overlap, shared availability
 
 **Session**:
 A booked time on one or more Linked Days of the Template Week in which one or more Providers serve a group of Students. A Session is kept even if all of its Students or Providers are removed.
 _Avoid_: Event, appointment, meeting
 
 **Conflict**:
-A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. Inside any of its Students' Protected Time, no Schedule makes a Conflict for any of them; only other Sessions can. Conflicts are allowed and flagged, not prevented.
-_Avoid_: Error, clash
+A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. It's a Busy Conflict if any of that time is Busy or another Session, and otherwise a Non-preferred Conflict. A Student's Protected Time keeps only that Student's Schedules from making a Conflict. Conflicts are allowed and flagged, not prevented.
+_Avoid_: Error, clash, soft conflict, warning
 
 **Planner**:
-The screen where you pick a Provider to plan for, select Students, see their Schedules layered together, and book Sessions into Common Free Time.
+The screen where you pick a Provider to plan for, select Students, see how many of them are Busy or Non-preferred at each time, and book Sessions into Common Free Time.
 _Avoid_: Layout page, scheduling page
 
 ### Sharing
