@@ -30,7 +30,7 @@ function data(): AppData {
 				id: 's',
 				name: '4th Grade Recess',
 				color: '#000',
-				protected: false,
+				kind: 'busy',
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th', '5th'] }]

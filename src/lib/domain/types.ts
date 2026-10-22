@@ -60,19 +60,17 @@ export interface Span {
 /** Busy: its Students can't be seen then. Non-preferred: they could be, but would rather not. */
 export type Tier = 'busy' | 'nonPreferred';
 
-export interface Window extends Span {
-	tier: Tier;
-}
+/** Protected Time keeps its marked time free for its own Students over every other Schedule. */
+export type ScheduleKind = Tier | 'protected';
+
+export type Window = Span;
 
 export interface Schedule {
 	id: string;
 	name: string;
 	color: string;
-	/**
-	 * Protected Time keeps its marked time free for its own Students over every
-	 * other Schedule. Otherwise each Window marks Busy or Non-preferred time.
-	 */
-	protected: boolean;
+	/** What its marked time means for its Students; every Window in it is of this kind. */
+	kind: ScheduleKind;
 	audience: Audience;
 	windows: Window[];
 }

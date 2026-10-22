@@ -18,11 +18,11 @@ const schoolHours: Schedule = {
 	id: 'school',
 	name: 'School Hours',
 	color: '#000',
-	protected: false,
+	kind: 'busy',
 	audience: { kind: 'everyone', conditions: [] },
 	windows: [
-		{ id: 'w1', startDay: 0, endDay: 4, start: GRID_START, end: 540, tier: 'busy' },
-		{ id: 'w1b', startDay: 0, endDay: 4, start: 855, end: GRID_END, tier: 'busy' }
+		{ id: 'w1', startDay: 0, endDay: 4, start: GRID_START, end: 540 },
+		{ id: 'w1b', startDay: 0, endDay: 4, start: 855, end: GRID_END }
 	]
 };
 
@@ -30,9 +30,9 @@ const recess4: Schedule = {
 	id: 'recess4',
 	name: '4th Grade Recess',
 	color: '#000',
-	protected: false,
+	kind: 'busy',
 	audience: { kind: 'conditions', conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }] },
-	windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645, tier: 'busy' }]
+	windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645 }]
 };
 
 const data = (schedules: Schedule[], sessions: Session[] = []): AppData => ({
@@ -63,8 +63,8 @@ describe('freeTime', () => {
 			...recess4,
 			id: 'speech',
 			name: 'Speech block',
-			protected: true,
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 500, end: 620, tier: 'busy' }]
+			kind: 'protected',
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 500, end: 620 }]
 		};
 		expect(freeTime(timmy, data([schoolHours, recess4, speech]), 0)).toEqual([
 			[500, 620],
@@ -82,8 +82,8 @@ describe('freeTime', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645, tier: 'busy' }]
+			kind: 'protected',
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
 		};
 		const session: Session = {
 			id: 'x',
@@ -133,12 +133,12 @@ describe('commonFreeTime', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
+			kind: 'protected',
 			audience: {
 				kind: 'conditions',
 				conditions: [{ propertyId: 'g', op: 'anyOf', values: ['5th'] }]
 			},
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630, tier: 'busy' }]
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630 }]
 		};
 		// Stacy's Protected Time says nothing about Timmy, who is at Recess at 10:00.
 		expect(commonFreeTime([timmy, stacy], data([schoolHours, recess4, speech]), 0)).toEqual([
@@ -152,7 +152,8 @@ describe('commonFreeTime', () => {
 			...recess4,
 			id: 'reading',
 			audience: { kind: 'everyone', conditions: [] },
-			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 700, end: 760, tier: 'nonPreferred' }]
+			kind: 'nonPreferred',
+			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 700, end: 760 }]
 		};
 		expect(commonFreeTime([timmy, stacy], data([schoolHours, reading]), 0)).toEqual([
 			[540, 700],
@@ -165,7 +166,8 @@ describe('resolveStudent', () => {
 	const reading: Schedule = {
 		...recess4,
 		id: 'reading',
-		windows: [{ id: 'r', startDay: 0, endDay: 0, start: 580, end: 700, tier: 'nonPreferred' }]
+		kind: 'nonPreferred',
+		windows: [{ id: 'r', startDay: 0, endDay: 0, start: 580, end: 700 }]
 	};
 
 	it('puts Busy over Non-preferred', () => {
@@ -182,8 +184,8 @@ describe('resolveStudent', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 590, end: 660, tier: 'busy' }]
+			kind: 'protected',
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 590, end: 660 }]
 		};
 		expect(resolveStudent(timmy, [recess4, reading, speech], 0)).toEqual({
 			busy: [],
@@ -198,7 +200,7 @@ describe('resolveStudent', () => {
 		const lunch: Schedule = {
 			...recess4,
 			id: 'lunch',
-			windows: [{ id: 'l', startDay: 0, endDay: 0, start: 630, end: 660, tier: 'busy' }]
+			windows: [{ id: 'l', startDay: 0, endDay: 0, start: 630, end: 660 }]
 		};
 		expect(resolveStudent(timmy, [recess4, lunch], 0).busy).toEqual([[600, 660]]);
 	});
@@ -210,7 +212,7 @@ describe('plannerLayers', () => {
 			...recess4,
 			id: 'lunch',
 			audience: { kind: 'everyone', conditions: [] },
-			windows: [{ id: 'l', startDay: 0, endDay: 4, start: 630, end: 660, tier: 'busy' }]
+			windows: [{ id: 'l', startDay: 0, endDay: 4, start: 630, end: 660 }]
 		};
 		expect(plannerLayers([timmy], [schoolHours, recess4, lunch], 0)).toEqual([
 			{ start: GRID_START, end: 540, busy: 1, nonPreferred: 0 },
@@ -224,7 +226,8 @@ describe('plannerLayers', () => {
 			...recess4,
 			id: 'reading',
 			audience: { kind: 'everyone', conditions: [] },
-			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 620, end: 700, tier: 'nonPreferred' }]
+			kind: 'nonPreferred',
+			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 620, end: 700 }]
 		};
 		expect(plannerLayers([timmy, stacy], [recess4, reading], 0)).toEqual([
 			{ start: 600, end: 620, busy: 1, nonPreferred: 0 },
@@ -243,9 +246,9 @@ describe('plannerLayers', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
+			kind: 'protected',
 			audience: { kind: 'conditions', conditions: [{ propertyId: 'sp', op: 'checked' }] },
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630, tier: 'busy' }]
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630 }]
 		};
 		expect(plannerLayers([ava], [recess4, speech], 0)).toEqual([
 			{ start: 630, end: 645, busy: 1, nonPreferred: 0 }
@@ -282,7 +285,8 @@ describe('sessionConflicts', () => {
 			...recess4,
 			id: 'reading',
 			name: 'Reading',
-			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 700, end: 760, tier: 'nonPreferred' }]
+			kind: 'nonPreferred',
+			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 700, end: 760 }]
 		};
 		const session: Session = {
 			id: 'x',
@@ -314,8 +318,8 @@ describe('sessionConflicts with Protected Time', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
-			windows: [{ id: 'p', startDay: 0, endDay: 4, start: 600, end: 645, tier: 'busy' }]
+			kind: 'protected',
+			windows: [{ id: 'p', startDay: 0, endDay: 4, start: 600, end: 645 }]
 		};
 		const session: Session = {
 			id: 'x',
@@ -336,12 +340,12 @@ describe('sessionConflicts with Protected Time', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
+			kind: 'protected',
 			audience: {
 				kind: 'conditions',
 				conditions: [{ propertyId: 'g', op: 'anyOf', values: ['5th'] }]
 			},
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645, tier: 'busy' }]
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
 		};
 		const group: Session = {
 			id: 'x',
@@ -367,8 +371,8 @@ describe('sessionConflicts with Protected Time', () => {
 		const speech: Schedule = {
 			...recess4,
 			id: 'speech',
-			protected: true,
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645, tier: 'busy' }]
+			kind: 'protected',
+			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
 		};
 		const group: Session = {
 			id: 'x',

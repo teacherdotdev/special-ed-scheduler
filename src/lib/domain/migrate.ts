@@ -20,27 +20,35 @@ export function migrateProperties(properties: Property[]): Property[] {
 	});
 }
 
-type LegacySchedule = Schedule & { mode?: string };
+type LegacySchedule = Omit<Schedule, 'kind' | 'windows'> & {
+	kind?: Schedule['kind'];
+	mode?: string;
+	protected?: boolean;
+	windows: (Window & { tier?: string })[];
+};
 
 /**
  * Schedules used to be Allow (only the marked time is open) or Deny (the marked
  * time is taken), and before that Availability or Blocking. An Allow Schedule
  * becomes an ordinary Schedule over the rest of the day, so Free Time is
- * unchanged; see ADR 0003. Everyone Audiences used to carry no Conditions, and
- * Windows were all Busy before they had a tier.
+ * unchanged; see ADR 0003. Everyone Audiences used to carry no Conditions.
+ * Protected Time was a flag, and for a while each Window had its own tier: a
+ * Schedule whose Windows were all Non-preferred becomes Non-preferred.
  */
 export function migrateSchedules(
 	schedules: Schedule[],
 	newId: () => string = () => crypto.randomUUID()
 ): Schedule[] {
-	return (schedules as LegacySchedule[]).map(({ mode, ...s }) => {
+	return (schedules as unknown as LegacySchedule[]).map(({ mode, protected: prot, ...s }) => {
 		const allow = mode === 'allow' || mode === 'availability';
+		const allNonPreferred =
+			s.windows.length > 0 && s.windows.every((w) => w.tier === 'nonPreferred');
+		const kind: Schedule['kind'] =
+			s.kind ?? (allow ? 'busy' : prot ? 'protected' : allNonPreferred ? 'nonPreferred' : 'busy');
 		return {
 			...s,
-			protected: s.protected ?? false,
-			windows: allow
-				? invertWindows(s.windows, newId)
-				: s.windows.map((w) => ({ ...w, tier: w.tier ?? 'busy' })),
+			kind,
+			windows: allow ? invertWindows(s.windows, newId) : s.windows.map(({ tier: _, ...w }) => w),
 			color: RETIRED_COLORS[s.color] ?? s.color,
 			audience: { ...s.audience, conditions: s.audience.conditions ?? [] }
 		};
@@ -54,7 +62,7 @@ export function invertWindows(windows: Window[], newId: () => string): Window[] 
 		for (const [start, end] of subtract([[GRID_START, GRID_END]], spansOnDay(windows, day))) {
 			const prev = out.find((w) => w.start === start && w.end === end && w.endDay === day - 1);
 			if (prev) prev.endDay = day;
-			else out.push({ id: newId(), startDay: day, endDay: day, start, end, tier: 'busy' });
+			else out.push({ id: newId(), startDay: day, endDay: day, start, end });
 		}
 	}
 	return out;
@@ -77,8 +85,7 @@ export function repairSpans(data: AppData, newId: () => string = () => crypto.ra
 			startDay: w.startDay,
 			endDay: w.endDay,
 			start: w.start,
-			end: w.end,
-			tier: w.tier ?? 'busy'
+			end: w.end
 		}));
 	}
 	data.sessions = data.sessions.map((s): Session => ({

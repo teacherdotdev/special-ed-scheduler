@@ -34,8 +34,8 @@ describe('repairSpans', () => {
 		let n = 0;
 		repairSpans(data, () => `fresh${++n}`);
 		expect(data.schedules[0].windows).toEqual([
-			{ id: 'w', startDay: 0, endDay: 0, start: 480, end: 655, tier: 'busy' },
-			{ id: 'fresh1', startDay: 0, endDay: 0, start: 665, end: 840, tier: 'busy' }
+			{ id: 'w', startDay: 0, endDay: 0, start: 480, end: 655 },
+			{ id: 'fresh1', startDay: 0, endDay: 0, start: 665, end: 840 }
 		]);
 	});
 });
@@ -130,10 +130,10 @@ describe('migrateSchedules', () => {
 		);
 		expect(s).not.toHaveProperty('mode');
 		expect(s.name).toBe('School Hours');
-		expect(s.protected).toBe(false);
+		expect(s.kind).toBe('busy');
 		expect(s.windows).toEqual([
-			{ id: 'n1', startDay: 0, endDay: 4, start: GRID_START, end: 540, tier: 'busy' },
-			{ id: 'n2', startDay: 0, endDay: 4, start: 855, end: GRID_END, tier: 'busy' }
+			{ id: 'n1', startDay: 0, endDay: 4, start: GRID_START, end: 540 },
+			{ id: 'n2', startDay: 0, endDay: 4, start: 855, end: GRID_END }
 		]);
 	});
 
@@ -142,24 +142,36 @@ describe('migrateSchedules', () => {
 			legacy('recess', 'deny', [[0, 4, 600, 645]]),
 			legacy('lunch', 'blocking', [[0, 4, 660, 690]])
 		]);
-		expect(deny.windows).toEqual([
-			{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645, tier: 'busy' }
-		]);
-		expect(blocking.protected).toBe(false);
+		expect(deny.windows).toEqual([{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645 }]);
+		expect(blocking.kind).toBe('busy');
 		expect(blocking).not.toHaveProperty('mode');
 	});
 
-	it('reads Windows saved before tiers as Busy, and keeps Non-preferred ones', () => {
-		const [s] = migrateSchedules([
-			{
-				...legacy('reading', 'deny', [[0, 0, 600, 645]]),
-				windows: [
-					{ id: 'a', startDay: 0, endDay: 0, start: 600, end: 645 } as Window,
-					{ id: 'b', startDay: 1, endDay: 1, start: 600, end: 645, tier: 'nonPreferred' }
-				]
-			}
+	it('gives each Schedule a kind from the old Protected flag and Window tiers', () => {
+		const tiered = (tiers: string[]) =>
+			tiers.map((tier, i) => ({ id: `w${i}`, startDay: 0, endDay: 0, start: 600, end: 645, tier }));
+		const base = legacy('x', 'deny', []);
+		const [plain, prot, nonPreferred, mixed, empty] = migrateSchedules([
+			base,
+			{ ...base, protected: true, windows: tiered(['nonPreferred']) },
+			{ ...base, windows: tiered(['nonPreferred', 'nonPreferred']) },
+			{ ...base, windows: tiered(['busy', 'nonPreferred']) },
+			{ ...base, windows: [] }
+		] as unknown as Schedule[]);
+		expect([plain, prot, nonPreferred, mixed, empty].map((s) => s.kind)).toEqual([
+			'busy',
+			'protected',
+			'nonPreferred',
+			'busy',
+			'busy'
 		]);
-		expect(s.windows.map((w) => w.tier)).toEqual(['busy', 'nonPreferred']);
+		expect(prot).not.toHaveProperty('protected');
+		expect(nonPreferred.windows.every((w) => !('tier' in w))).toBe(true);
+	});
+
+	it('keeps a kind already set', () => {
+		const [s] = migrateSchedules([{ ...legacy('x', 'deny', []), kind: 'nonPreferred' }]);
+		expect(s.kind).toBe('nonPreferred');
 	});
 });
 

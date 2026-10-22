@@ -16,7 +16,7 @@ export function protectedTime(student: Student, schedules: Schedule[], day: Day)
 		WHOLE_DAY,
 		union(
 			...schedulesFor(student, schedules)
-				.filter((s) => s.protected)
+				.filter((s) => s.kind === 'protected')
 				.map((s) => spansOnDay(s.windows, day))
 		)
 	);
@@ -30,16 +30,10 @@ export function sessionsFor(studentId: string, sessions: Session[]): Session[] {
 	return sessions.filter((s) => s.studentIds.includes(studentId));
 }
 
-/** The time a Schedule's Windows of one tier mark on a day, less any time kept free. */
+/** The time a Schedule of one kind marks on a day, less any time kept free. */
 function tierTime(schedule: Schedule, tier: Tier, day: Day, kept: Interval[]): Interval[] {
-	if (schedule.protected) return [];
-	return subtract(
-		spansOnDay(
-			schedule.windows.filter((w) => w.tier === tier),
-			day
-		),
-		kept
-	);
+	if (schedule.kind !== tier) return [];
+	return subtract(spansOnDay(schedule.windows, day), kept);
 }
 
 /** One Student's Schedules resolved on their own: where they're Busy, and where only Non-preferred. */
@@ -65,7 +59,7 @@ export function resolveStudent(student: Student, schedules: Schedule[], day: Day
 }
 
 /**
- * Time outside every Busy and Non-preferred Window, plus Protected Time, less
+ * Time outside every Busy and Non-preferred Schedule, plus Protected Time, less
  * Sessions. A Student with no Schedules is free all day.
  */
 export function freeTime(
@@ -147,10 +141,7 @@ export interface Blocker {
 	level: ConflictLevel;
 }
 
-/**
- * What keeps a Student from being free at some point inside a range on a day.
- * A Schedule with both tiers there is one Busy blocker.
- */
+/** What keeps a Student from being free at some point inside a range on a day. */
 export function blockersFor(
 	student: Student,
 	data: Pick<AppData, 'schedules' | 'sessions'>,
@@ -161,11 +152,8 @@ export function blockersFor(
 	const out: Blocker[] = [];
 	const kept = protectedTime(student, data.schedules, day);
 	for (const s of schedulesFor(student, data.schedules)) {
-		const label = s.name || 'Untitled schedule';
-		if (overlaps(tierTime(s, 'busy', day, kept), [range]))
-			out.push({ label, kind: 'schedule', id: s.id, level: 'busy' });
-		else if (overlaps(tierTime(s, 'nonPreferred', day, kept), [range]))
-			out.push({ label, kind: 'schedule', id: s.id, level: 'nonPreferred' });
+		if (s.kind === 'protected' || !overlaps(tierTime(s, s.kind, day, kept), [range])) continue;
+		out.push({ label: s.name || 'Untitled schedule', kind: 'schedule', id: s.id, level: s.kind });
 	}
 	for (const s of sessionsFor(student.id, data.sessions)) {
 		if (s.id === options.excludeSessionId) continue;

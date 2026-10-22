@@ -25,20 +25,20 @@ function source(): AppData {
 				id: 'school',
 				name: 'School Hours',
 				color: '#111',
-				protected: false,
+				kind: 'busy',
 				audience: { kind: 'everyone', conditions: [] },
-				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855, tier: 'busy' }]
+				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855 }]
 			},
 			{
 				id: 'recess',
 				name: '4th Grade Recess',
 				color: '#222',
-				protected: false,
+				kind: 'busy',
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }]
 				},
-				windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645, tier: 'busy' }]
+				windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645 }]
 			}
 		],
 		sessions: [
@@ -265,25 +265,20 @@ describe('older Schedule modes', () => {
 			[0, 4, 855, GRID_END]
 		]);
 		expect(recess.windows).toEqual(source().schedules[1].windows);
-		expect(file.schedules!.every((s) => s.protected === false && !('mode' in s))).toBe(true);
+		expect(file.schedules!.every((s) => s.kind === 'busy' && !('mode' in s))).toBe(true);
 	});
 
-	it('carries each Window’s tier through an Export', () => {
-		const data = source();
-		data.schedules[1].windows[0].tier = 'nonPreferred';
-		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
-		const target = source();
-		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
-		expect(target.schedules.at(-1)!.windows.map((w) => w.tier)).toEqual(['nonPreferred']);
-	});
-
-	it('carries Protected Time through an Export', () => {
-		const data = source();
-		data.schedules[1].protected = true;
-		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
-		const target = source();
-		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
-		expect(target.schedules.at(-1)!.protected).toBe(true);
+	it('carries each Schedule’s kind through an Export', () => {
+		for (const kind of ['nonPreferred', 'protected'] as const) {
+			const data = source();
+			data.schedules[1].kind = kind;
+			const file = roundTrip(
+				buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] })
+			);
+			const target = source();
+			applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
+			expect(target.schedules.at(-1)!.kind).toBe(kind);
+		}
 	});
 });
 

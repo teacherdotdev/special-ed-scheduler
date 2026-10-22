@@ -1,4 +1,4 @@
-import type { Condition, Tier } from '$lib/domain/types';
+import type { Condition } from '$lib/domain/types';
 import type { Tool } from '$lib/components/TimeGrid.svelte';
 
 /**
@@ -40,9 +40,7 @@ export const plannerUi = new Persisted('service-scheduler:v1:ui:planner', {
 }).value;
 
 export const editorUi = new Persisted('service-scheduler:v1:ui:editor', {
-	tool: 'draw' as Tool,
-	/** What each Schedule's new Windows are drawn as, by Schedule id; Busy when unset. */
-	drawTier: {} as Record<string, Tier>
+	tool: 'draw' as Tool
 }).value;
 
 /**

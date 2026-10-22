@@ -37,23 +37,23 @@ _Avoid_: Tag, choice, badge
 ### Schedules
 
 **Schedule**:
-A named weekly layer of time that applies to some Students; its Windows mark when they can't be seen (Busy) or would rather not be (Non-preferred), e.g. Recess, Outside School Hours. Every Schedule works this way except Protected Time.
+A named weekly layer of time that applies to some Students. It is one of three kinds: Busy (its Windows mark when they can't be seen, e.g. Recess, Outside School Hours), Non-preferred, or Protected Time. Every Window in a Schedule is of its Schedule's kind.
 _Avoid_: Calendar, layer, Allow Schedule, Deny Schedule, blocking schedule
 
 **Protected Time**:
-A kind of Schedule whose marked time stays free for its own Students, whether other Schedules mark it Busy or Non-preferred (e.g. a speech block that must never be lost to an assembly). It frees time only for the Students it applies to, never for others they're grouped with, and never frees time taken by Sessions.
+The kind of Schedule whose marked time stays free for its own Students, whether other Schedules mark it Busy or Non-preferred (e.g. a speech block that must never be lost to an assembly). It frees time only for the Students it applies to, never for others they're grouped with, and never frees time taken by Sessions.
 _Avoid_: Override, Allow Schedule, exception, opening
 
 **Window**:
-One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days, and either Busy or Non-preferred. Windows in the same Schedule may overlap; overlapping time counts once, as Busy if any of them is. A Protected Time Window keeps its tier, but the tier has no effect.
+One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Windows in the same Schedule may overlap; overlapping time counts once.
 _Avoid_: Block, slot, event, span
 
 **Busy**:
-A Window's default tier: its Students can't be seen then.
+The default kind of Schedule: its Students can't be seen in its marked time.
 _Avoid_: Blocked, unavailable, hard
 
 **Non-preferred**:
-A Window's other tier: its Students could be seen then, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
+The kind of Schedule whose Students could be seen in its marked time, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
 _Avoid_: Warning, soft, preferred-not, avoid
 
 **Linked Days**:
@@ -79,7 +79,7 @@ _Avoid_: Calendar week
 ### Planning
 
 **Free Time**:
-For one Student, the time outside all of their Busy and Non-preferred Windows, plus their Protected Time, less their Sessions. Overlapping Schedules make a Student no more Busy than one.
+For one Student, the time outside all of their Busy and Non-preferred Schedules, plus their Protected Time, less their Sessions. Overlapping Schedules make a Student no more Busy than one.
 _Avoid_: Open time, availability
 
 **Common Free Time**:

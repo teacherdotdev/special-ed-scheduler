@@ -76,7 +76,7 @@
 						<span class="swatch"></span>
 						<!-- The link covers the whole card; the menu sits above it. -->
 						<a class="open" href="/schedules/{s.id}">{s.name}</a>
-						{#if s.protected}
+						{#if s.kind === 'protected'}
 							<span class="protected" title="Protected Time" aria-label="Protected Time">
 								<ShieldCheck size={15} />
 							</span>

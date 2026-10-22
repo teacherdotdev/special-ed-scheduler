@@ -1,4 +1,4 @@
-import type { Tier } from './types';
+import type { ScheduleKind, Tier } from './types';
 
 /**
  * Provider colors, each a solid Session fill that white or dark text reads on
@@ -30,9 +30,9 @@ export const PROTECTED_COLOR = '#0090ff';
 
 export const tierColor = (tier: Tier) => (tier === 'busy' ? BUSY_COLOR : NON_PREFERRED_COLOR);
 
-/** A Schedule's own color, for its card and swatch: red, or blue for Protected Time. */
-export const scheduleColor = (s: { protected: boolean }) =>
-	s.protected ? PROTECTED_COLOR : BUSY_COLOR;
+/** A Schedule's own color, for its card and swatch: red, amber, or blue for Protected Time. */
+export const scheduleColor = (s: { kind: ScheduleKind }) =>
+	s.kind === 'protected' ? PROTECTED_COLOR : tierColor(s.kind);
 
 function stripes(color: string, angle: number, strong: number, weak: number) {
 	return `repeating-linear-gradient(${angle}deg, color-mix(in srgb, ${color} ${strong}%, white) 0 6px, color-mix(in srgb, ${color} ${weak}%, white) 6px 12px)`;

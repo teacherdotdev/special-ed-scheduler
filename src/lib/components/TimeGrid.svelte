@@ -12,7 +12,7 @@
 		subtitle?: string;
 		/** A Session's worst Conflict, outlined red for Busy or amber for Non-preferred. */
 		conflict?: Tier;
-		/** A Window's tier, drawn in its stripes. */
+		/** The kind of time a Window marks, drawn in its stripes. */
 		tier?: Tier;
 		/** Icon names shown before the title, e.g. a Session's Providers. */
 		icons?: string[];
@@ -60,9 +60,7 @@
 		SplitSquareVertical,
 		Trash2,
 		CalendarMinus,
-		TriangleAlert,
-		Ban,
-		CircleAlert
+		TriangleAlert
 	} from '@lucide/svelte';
 	import type { Block } from '$lib/domain/freeTime';
 	import {
@@ -124,8 +122,6 @@
 		onduplicate: (copies: RectChange[]) => void;
 		ondelete: (ids: string[]) => void;
 		onmerge: (ids: string[], rect: GridRect) => void;
-		/** When set, right-clicking offers to mark the item (or the selection) Busy or Non-preferred. */
-		ontier?: (ids: string[], tier: Tier) => void;
 	}
 
 	let {
@@ -145,8 +141,7 @@
 		onmenu,
 		onduplicate,
 		ondelete,
-		onmerge,
-		ontier
+		onmerge
 	}: Props = $props();
 
 	const RANGE = GRID_END - GRID_START;
@@ -323,12 +318,7 @@
 	/** The right-click action being hovered, previewed on the grid until the menu closes. */
 	let menuHover = $state<MenuChoice | null>(null);
 
-	type TierChoice = 'markBusy' | 'markNonPreferred';
-	type MenuChoice = MenuAction | 'merge' | 'deleteAll' | TierChoice;
-	const TIER_OF: Record<TierChoice, Tier> = { markBusy: 'busy', markNonPreferred: 'nonPreferred' };
-	const isTierChoice = (c: MenuChoice): c is TierChoice => c in TIER_OF;
-	/** What a menu action applies to: the selection, or the item right-clicked. */
-	const menuTargets = () => (menu ? (menu.multi ? [...selectedIds] : [menu.id]) : []);
+	type MenuChoice = MenuAction | 'merge' | 'deleteAll';
 
 	type Shown = GridItem & { look?: 'piece' | 'removed' | 'copy' | 'added' };
 
@@ -384,10 +374,6 @@
 			];
 		}
 		if (!menu) return list;
-		if (isTierChoice(hover)) {
-			const targets = new Set(menuTargets());
-			return list.map((i) => (targets.has(i.id) ? { ...i, tier: TIER_OF[hover] } : i));
-		}
 		const target = list.find((i) => i.id === menu!.id);
 		if (!target) return list;
 		let n = 0;
@@ -663,7 +649,7 @@
 		if (!multi) onselect([item.id], false);
 		// Viewport coordinates: the menu is fixed so the grid's scroll area can't clip it.
 		const MENU_W = 220;
-		const MENU_H = ontier ? 220 : 150;
+		const MENU_H = 150;
 		menu = {
 			x: Math.min(e.clientX, window.innerWidth - MENU_W - 8),
 			y: e.clientY + MENU_H > window.innerHeight ? e.clientY - MENU_H : e.clientY,
@@ -715,8 +701,7 @@
 
 	function act(action: MenuChoice) {
 		if (!menu) return;
-		if (isTierChoice(action)) ontier?.(menuTargets(), TIER_OF[action]);
-		else if (action === 'merge') mergeSelection();
+		if (action === 'merge') mergeSelection();
 		else if (action === 'deleteAll') ondelete([...selectedIds]);
 		else onmenu(action, menu.id, menu.day);
 		closeMenu();
@@ -726,38 +711,6 @@
 	const shade = (seg: BackgroundSegment) =>
 		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill();
 
-	/** Mark Busy and Mark Non-preferred, leaving out whichever every target already is. */
-	const tierActions = $derived.by(() => {
-		if (!menu || !ontier) return [];
-		const targets = new Set(menuTargets());
-		const tiers = items.filter((i) => targets.has(i.id)).map((i) => i.tier);
-		const all = (t: Tier) => tiers.length > 0 && tiers.every((x) => x === t);
-		const n = targets.size;
-		const what = n > 1 ? `${n} ${noun}s` : '';
-		return [
-			...(all('busy')
-				? []
-				: [
-						{
-							action: 'markBusy' as const,
-							icon: Ban,
-							label: n > 1 ? `Mark ${what} Busy` : 'Mark Busy',
-							disabled: null
-						}
-					]),
-			...(all('nonPreferred')
-				? []
-				: [
-						{
-							action: 'markNonPreferred' as const,
-							icon: CircleAlert,
-							label: n > 1 ? `Mark ${what} Non-preferred` : 'Mark Non-preferred',
-							disabled: null
-						}
-					])
-		];
-	});
-
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
 	const menuActions = $derived.by(() => {
@@ -765,7 +718,6 @@
 		if (menu.multi) {
 			const n = selectedIds.length;
 			return [
-				...tierActions,
 				{
 					action: 'merge' as const,
 					icon: Combine,
@@ -782,7 +734,6 @@
 		}
 		const day = DAY_SHORT[menu.day];
 		return [
-			...tierActions,
 			...(multiDay
 				? [
 						{ action: 'detach' as const, icon: Scissors, label: `Detach ${day}`, disabled: null },

@@ -142,7 +142,7 @@
 		if (chosen.length === 0) return null;
 		const range: [Minute, Minute] = [minute, minute + SNAP];
 		const protecting = data.schedules
-			.filter((s) => s.protected && overlaps(spansOnDay(s.windows, day), [range]))
+			.filter((s) => s.kind === 'protected' && overlaps(spansOnDay(s.windows, day), [range]))
 			.map((s) => ({ s, names: chosen.filter((st) => matchesAudience(st, s.audience)) }))
 			.filter((x) => x.names.length > 0)
 			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
