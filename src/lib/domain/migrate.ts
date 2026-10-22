@@ -26,7 +26,8 @@ type LegacySchedule = Schedule & { mode?: string };
  * Schedules used to be Allow (only the marked time is open) or Deny (the marked
  * time is taken), and before that Availability or Blocking. An Allow Schedule
  * becomes an ordinary Schedule over the rest of the day, so Free Time is
- * unchanged; see ADR 0003. Everyone Audiences used to carry no Conditions.
+ * unchanged; see ADR 0003. Everyone Audiences used to carry no Conditions, and
+ * Windows were all Busy before they had a tier.
  */
 export function migrateSchedules(
 	schedules: Schedule[],
@@ -37,7 +38,9 @@ export function migrateSchedules(
 		return {
 			...s,
 			protected: s.protected ?? false,
-			windows: allow ? invertWindows(s.windows, newId) : s.windows,
+			windows: allow
+				? invertWindows(s.windows, newId)
+				: s.windows.map((w) => ({ ...w, tier: w.tier ?? 'busy' })),
 			color: RETIRED_COLORS[s.color] ?? s.color,
 			audience: { ...s.audience, conditions: s.audience.conditions ?? [] }
 		};
@@ -51,7 +54,7 @@ export function invertWindows(windows: Window[], newId: () => string): Window[] 
 		for (const [start, end] of subtract([[GRID_START, GRID_END]], spansOnDay(windows, day))) {
 			const prev = out.find((w) => w.start === start && w.end === end && w.endDay === day - 1);
 			if (prev) prev.endDay = day;
-			else out.push({ id: newId(), startDay: day, endDay: day, start, end });
+			else out.push({ id: newId(), startDay: day, endDay: day, start, end, tier: 'busy' });
 		}
 	}
 	return out;
@@ -74,7 +77,8 @@ export function repairSpans(data: AppData, newId: () => string = () => crypto.ra
 			startDay: w.startDay,
 			endDay: w.endDay,
 			start: w.start,
-			end: w.end
+			end: w.end,
+			tier: w.tier ?? 'busy'
 		}));
 	}
 	data.sessions = data.sessions.map((s): Session => ({

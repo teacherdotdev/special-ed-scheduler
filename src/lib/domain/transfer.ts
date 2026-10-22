@@ -126,7 +126,7 @@ export interface ImportPlan {
 	/** File Property id → existing Property id, or null if it will be created. */
 	propertyMatches: { property: Property; existingId: string | null }[];
 	students: { name: string; exists: boolean }[];
-	schedules: { id: string; name: string; color: string; exists: boolean }[];
+	schedules: { id: string; name: string; color: string; protected: boolean; exists: boolean }[];
 	/** existingSessions counts the Sessions an import would replace. */
 	providers: {
 		id: string;
@@ -159,6 +159,7 @@ export function planImport(data: AppData, file: TransferFile): ImportPlan {
 			id: s.id,
 			name: s.name,
 			color: s.color,
+			protected: s.protected,
 			exists: scheduleNames.has(normalizeText(s.name))
 		})),
 		providers: (file.providers ?? []).map((p) => {

@@ -9,7 +9,7 @@ import {
 	repairSpans
 } from './migrate';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Day, Property, Schedule, Student } from './types';
+import type { AppData, Day, Property, Schedule, Student, Window } from './types';
 
 describe('repairSpans', () => {
 	it('gives repeated Window ids fresh ones and drops display fields', () => {
@@ -34,8 +34,8 @@ describe('repairSpans', () => {
 		let n = 0;
 		repairSpans(data, () => `fresh${++n}`);
 		expect(data.schedules[0].windows).toEqual([
-			{ id: 'w', startDay: 0, endDay: 0, start: 480, end: 655 },
-			{ id: 'fresh1', startDay: 0, endDay: 0, start: 665, end: 840 }
+			{ id: 'w', startDay: 0, endDay: 0, start: 480, end: 655, tier: 'busy' },
+			{ id: 'fresh1', startDay: 0, endDay: 0, start: 665, end: 840, tier: 'busy' }
 		]);
 	});
 });
@@ -132,8 +132,8 @@ describe('migrateSchedules', () => {
 		expect(s.name).toBe('School Hours');
 		expect(s.protected).toBe(false);
 		expect(s.windows).toEqual([
-			{ id: 'n1', startDay: 0, endDay: 4, start: GRID_START, end: 540 },
-			{ id: 'n2', startDay: 0, endDay: 4, start: 855, end: GRID_END }
+			{ id: 'n1', startDay: 0, endDay: 4, start: GRID_START, end: 540, tier: 'busy' },
+			{ id: 'n2', startDay: 0, endDay: 4, start: 855, end: GRID_END, tier: 'busy' }
 		]);
 	});
 
@@ -142,9 +142,24 @@ describe('migrateSchedules', () => {
 			legacy('recess', 'deny', [[0, 4, 600, 645]]),
 			legacy('lunch', 'blocking', [[0, 4, 660, 690]])
 		]);
-		expect(deny.windows).toEqual([{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645 }]);
+		expect(deny.windows).toEqual([
+			{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645, tier: 'busy' }
+		]);
 		expect(blocking.protected).toBe(false);
 		expect(blocking).not.toHaveProperty('mode');
+	});
+
+	it('reads Windows saved before tiers as Busy, and keeps Non-preferred ones', () => {
+		const [s] = migrateSchedules([
+			{
+				...legacy('reading', 'deny', [[0, 0, 600, 645]]),
+				windows: [
+					{ id: 'a', startDay: 0, endDay: 0, start: 600, end: 645 } as Window,
+					{ id: 'b', startDay: 1, endDay: 1, start: 600, end: 645, tier: 'nonPreferred' }
+				]
+			}
+		]);
+		expect(s.windows.map((w) => w.tier)).toEqual(['busy', 'nonPreferred']);
 	});
 });
 

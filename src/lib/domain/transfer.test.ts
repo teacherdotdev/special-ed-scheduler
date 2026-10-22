@@ -27,7 +27,7 @@ function source(): AppData {
 				color: '#111',
 				protected: false,
 				audience: { kind: 'everyone', conditions: [] },
-				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855 }]
+				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855, tier: 'busy' }]
 			},
 			{
 				id: 'recess',
@@ -38,7 +38,7 @@ function source(): AppData {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }]
 				},
-				windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645 }]
+				windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645, tier: 'busy' }]
 			}
 		],
 		sessions: [
@@ -266,6 +266,15 @@ describe('older Schedule modes', () => {
 		]);
 		expect(recess.windows).toEqual(source().schedules[1].windows);
 		expect(file.schedules!.every((s) => s.protected === false && !('mode' in s))).toBe(true);
+	});
+
+	it('carries each Window’s tier through an Export', () => {
+		const data = source();
+		data.schedules[1].windows[0].tier = 'nonPreferred';
+		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
+		const target = source();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
+		expect(target.schedules.at(-1)!.windows.map((w) => w.tier)).toEqual(['nonPreferred']);
 	});
 
 	it('carries Protected Time through an Export', () => {
