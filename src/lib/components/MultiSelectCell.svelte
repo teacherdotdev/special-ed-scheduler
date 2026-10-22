@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flushSync } from 'svelte';
+	import { typedChar } from './cellKeys';
 	import { focusOnMount } from './focus';
 	import { Plus, Trash2, X } from '@lucide/svelte';
 	import { normalizeText } from '$lib/domain/audience';
@@ -18,6 +20,7 @@
 	let open = $state(false);
 	let query = $state('');
 	let active = $state(0);
+	let cell: HTMLButtonElement | undefined = $state();
 
 	const chosen = $derived(inOptionOrder(values, options));
 	const matches = $derived(options.filter((o) => normalizeText(o).includes(normalizeText(query))));
@@ -34,6 +37,12 @@
 		}
 	});
 
+	/** Close and put focus back on the cell, so typing and Tab carry on from there. */
+	function finish() {
+		flushSync(() => (open = false));
+		cell?.focus();
+	}
+
 	/** Stays open, so several Options can be picked in a row. */
 	function toggle(label: string) {
 		onchange(
@@ -45,8 +54,29 @@
 		active = 0;
 	}
 
+	/** Typing into the cell (or Alt+Down) opens it to search, like a spreadsheet; Backspace removes the last Option. */
+	function oncellkeydown(e: KeyboardEvent) {
+		const char = typedChar(e);
+		if (char && (char !== ' ' || open)) {
+			// Keys typed before the search box takes focus still count.
+			query = open ? query + char : char;
+			active = 0;
+			open = true;
+		} else if (e.key === 'ArrowDown' && e.altKey && !open) open = true;
+		else if (e.key === 'Backspace' && !open && chosen.length) onchange(chosen.slice(0, -1));
+		else return;
+		e.preventDefault();
+	}
+
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'ArrowDown') active = Math.min(rows.length - 1, active + 1);
+		if (e.key === 'Tab') {
+			// Keep what was typed, then let Tab move on from the cell.
+			if (query.trim() && rows[active]) toggle(rows[active].label);
+			finish();
+			return;
+		}
+		if (e.key === 'Escape') finish();
+		else if (e.key === 'ArrowDown') active = Math.min(rows.length - 1, active + 1);
 		else if (e.key === 'ArrowUp') active = Math.max(0, active - 1);
 		else if (e.key === 'Enter' && rows[active]) toggle(rows[active].label);
 		else if (e.key === 'Backspace' && query === '' && chosen.length) onchange(chosen.slice(0, -1));
@@ -58,7 +88,13 @@
 <Popover bind:open block minWidth={240}>
 	{#snippet trigger({ toggle: toggleOpen })}
 		<!-- One fixed-height row; more Options than fit scroll sideways, and the title lists them all. -->
-		<button class="cell" title={chosen.join(', ')} onclick={toggleOpen}>
+		<button
+			class="cell"
+			title={chosen.join(', ')}
+			bind:this={cell}
+			onclick={toggleOpen}
+			onkeydown={oncellkeydown}
+		>
 			{#each chosen as v (v)}<OptionBadge label={v} />{/each}
 		</button>
 	{/snippet}

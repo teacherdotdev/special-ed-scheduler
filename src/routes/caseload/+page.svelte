@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onGridKeydown } from '$lib/components/cellGrid';
 	import { focusOnMount } from '$lib/components/focus';
 	import { tick } from 'svelte';
 	import {
@@ -55,20 +56,31 @@
 		draftInput?.focus();
 	}
 
-	/** Enter saves and starts the next row, so a whole Caseload can be typed in a row. */
-	async function commitDraft(next: boolean) {
+	/**
+	 * Enter saves and starts the next row, so a whole Caseload can be typed in a
+	 * row. Tab saves and moves on to the new Student's first Property, as in a
+	 * spreadsheet.
+	 */
+	async function commitDraft(then: 'next' | 'right' | null) {
 		if (!draft) return;
 		const name = draft.name.trim();
 		if (!name) {
 			draft = null;
 			return;
 		}
-		if (!store.addStudent(name)) {
+		const id = store.addStudent(name);
+		if (!id) {
 			draft.error = `A Student named “${name}” already exists.`;
 			return;
 		}
 		draft = null;
-		if (next) await startDraft();
+		if (then === 'next') await startDraft();
+		if (then === 'right') {
+			await tick();
+			document
+				.querySelector<HTMLElement>(`tr[data-student="${id}"] td:nth-child(2) :is(button, input)`)
+				?.focus();
+		}
 	}
 
 	function rename(student: Student, input: HTMLInputElement) {
@@ -181,7 +193,9 @@
 	</div>
 
 	<div class="table-wrap">
-		<table>
+		<!-- Keys come from each cell's own control; the table only moves focus between them. -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<table onkeydown={onGridKeydown}>
 			<thead>
 				<tr>
 					<th class="name-col"><span class="th-label">Name</span></th>
@@ -282,7 +296,7 @@
 			</thead>
 			<tbody>
 				{#each data.students as s (s.id)}
-					<tr>
+					<tr data-student={s.id}>
 						<td class="name-col">
 							<input
 								class="cell"
@@ -290,7 +304,6 @@
 								value={s.name}
 								title={nameErrors[s.id] ?? ''}
 								onchange={(e) => rename(s, e.currentTarget)}
-								onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
 							/>
 						</td>
 						{#each data.properties as p (p.id)}
@@ -317,7 +330,6 @@
 										value={typeof s.values[p.id] === 'string' ? (s.values[p.id] as string) : ''}
 										title={typeof s.values[p.id] === 'string' ? (s.values[p.id] as string) : ''}
 										onchange={(e) => store.setValue(s.id, p.id, e.currentTarget.value)}
-										onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
 									/>
 								{:else}
 									<label class="check">
@@ -352,10 +364,22 @@
 								bind:value={draft.name}
 								oninput={() => draft && (draft.error = '')}
 								onkeydown={(e) => {
-									if (e.key === 'Enter') commitDraft(true);
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										commitDraft('next');
+									}
 									if (e.key === 'Escape') draft = null;
+									if (
+										e.key === 'Tab' &&
+										!e.shiftKey &&
+										draft?.name.trim() &&
+										data.properties.length
+									) {
+										e.preventDefault();
+										commitDraft('right');
+									}
 								}}
-								onblur={() => commitDraft(false)}
+								onblur={() => commitDraft(null)}
 							/>
 						</td>
 						<td colspan={data.properties.length + 1} class="error">{draft.error}</td>
@@ -553,9 +577,13 @@
 		padding: 0 10px;
 	}
 	.cell:focus {
+		outline: none;
+		background: white;
+	}
+	/* The current cell, whatever it holds, as in a spreadsheet. */
+	tbody td:not(.add-col, .new-row):focus-within {
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
-		background: white;
 	}
 	.cell.invalid {
 		outline: 2px solid var(--danger);
