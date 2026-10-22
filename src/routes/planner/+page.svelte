@@ -3,12 +3,13 @@
 	import { overlaps } from '$lib/domain/intervals';
 	import {
 		blockersFor,
+		conflictLevel,
 		groupProtectedTime,
 		spansOnDay,
-		hasConflict,
 		plannerLayers,
 		stackDays
 	} from '$lib/domain/freeTime';
+	import { busyFill, nonPreferredFill } from '$lib/domain/palette';
 	import {
 		NO_PROVIDER_COLOR,
 		plannerSessions,
@@ -47,17 +48,10 @@
 	const nameOf = $derived(new Map(data.students.map((s) => [s.id, s.name])));
 	const chosen = $derived(data.students.filter((s) => plannerUi.selected.includes(s.id)));
 
-	const background = $derived(
-		DAYS.map((d) =>
-			plannerLayers(chosen, data.schedules, d).map((l) => ({
-				start: l.start,
-				end: l.end,
-				count: l.scheduleIds.length
-			}))
-		)
-	);
+	/** How many selected Students are Busy or Non-preferred, each resolved on their own. */
+	const background = $derived(DAYS.map((d) => plannerLayers(chosen, data.schedules, d)));
 
-	/** Where any selected Student's Protected Time keeps the time free for the whole group. */
+	/** Where any selected Student has Protected Time, which frees only them. */
 	const outlines = $derived(
 		stackDays(DAYS.map((d) => groupProtectedTime(chosen, data.schedules, d)))
 	);
@@ -103,7 +97,7 @@
 						? undefined
 						: providers.map((p) => p.name).join(' + ') || undefined,
 				lines,
-				warning: hasConflict(s, data),
+				conflict: conflictLevel(s, data) ?? undefined,
 				muted
 			};
 		})
@@ -153,15 +147,21 @@
 			.filter((x) => x.names.length > 0)
 			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
 		const byBlocker = new Map<string, string[]>();
+		const busy = new Set<string>();
+		const nonPreferred = new Set<string>();
 		for (const st of chosen) {
-			for (const b of blockersFor(st, data, day, range, {
-				alsoKept: groupProtectedTime(chosen, data.schedules, day)
-			})) {
+			for (const b of blockersFor(st, data, day, range)) {
 				if (b.kind === 'session') continue;
-				byBlocker.set(b.label, [...(byBlocker.get(b.label) ?? []), st.name]);
+				(b.level === 'busy' ? busy : nonPreferred).add(st.id);
+				const label = b.level === 'busy' ? b.label : `${b.label} (Non-preferred)`;
+				byBlocker.set(label, [...(byBlocker.get(label) ?? []), st.name]);
 			}
 		}
+		for (const id of busy) nonPreferred.delete(id);
+		const of = `of ${chosen.length}`;
 		const lines = [
+			...(busy.size ? [`Busy for ${busy.size} ${of}`] : []),
+			...(nonPreferred.size ? [`Non-preferred for ${nonPreferred.size} ${of}`] : []),
 			...protecting,
 			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`)
 		];
@@ -330,7 +330,14 @@
 		</div>
 		<div class="legend">
 			<span class="key"><span class="sw free"></span> Common Free Time</span>
-			<span class="key"><span class="sw schedule"></span> Busy</span>
+			<span class="key">
+				<span class="sw" style:background={busyFill()}></span>
+				<span class="sw" style:background={busyFill(3)}></span>
+				Busy, darker the more Students are
+			</span>
+			<span class="key"
+				><span class="sw" style:background={nonPreferredFill()}></span> Non-preferred</span
+			>
 			<span class="key"><span class="sw protected"></span> Protected Time</span>
 			<span class="key">
 				<span class="sw session" style:background={focused?.color ?? NO_PROVIDER_COLOR}></span>
@@ -422,12 +429,8 @@
 		width: 14px;
 		height: 14px;
 		border-radius: 3px;
-		border: 1px solid;
+		border: 1px solid #c9cbd1;
 		box-sizing: border-box;
-	}
-	.sw.schedule {
-		background: color-mix(in srgb, #30a46c 30%, white);
-		border-color: #30a46c;
 	}
 	.sw.protected {
 		background: color-mix(in srgb, #0090ff 10%, white);

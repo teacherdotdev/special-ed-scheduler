@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { scheduleColor } from '$lib/domain/palette';
 	import { planImport, type TransferFile } from '$lib/domain/transfer';
 	import { store } from '$lib/state/store.svelte';
 	import Modal from './Modal.svelte';
@@ -59,7 +59,7 @@
 						checked={scheduleIds.includes(s.id)}
 						onchange={() => (scheduleIds = toggled(scheduleIds, s.id))}
 					/>
-					<span class="swatch" style:background={SCHEDULE_COLOR}></span>
+					<span class="swatch" style:background={scheduleColor(s)}></span>
 					{s.name}
 					{#if s.exists}<span class="exists">already exists; adds a copy</span>{/if}
 				</label>

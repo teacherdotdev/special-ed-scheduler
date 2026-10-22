@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { scheduleColor } from '$lib/domain/palette';
 	import { providerLabel } from '$lib/domain/providers';
 	import { buildExport, type ExportChoice } from '$lib/domain/transfer';
 	import { store } from '$lib/state/store.svelte';
@@ -85,7 +85,7 @@
 						checked={scheduleIds.includes(s.id)}
 						onchange={() => (scheduleIds = toggled(scheduleIds, s.id))}
 					/>
-					<span class="swatch" style:background={SCHEDULE_COLOR}></span>
+					<span class="swatch" style:background={scheduleColor(s)}></span>
 					{s.name}
 				</label>
 			{/each}

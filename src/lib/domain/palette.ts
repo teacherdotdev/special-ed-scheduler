@@ -1,3 +1,5 @@
+import type { Tier } from './types';
+
 /**
  * Provider colors, each a solid Session fill that white or dark text reads on
  * at WCAG AA contrast (4.5:1).
@@ -17,14 +19,35 @@ export const PALETTE = [
 	'#5b6b82'
 ] as const;
 
-/** Every Schedule is drawn in this one green for now, darker where more of them overlap. */
-export const SCHEDULE_COLOR = '#30a46c';
+/** Busy time is drawn in red stripes at 45°, a shade darker for each further Busy Student. */
+export const BUSY_COLOR = '#d34247';
+
+/** Non-preferred time is drawn in amber stripes at 135°, so it reads apart from Busy even in grey. */
+export const NON_PREFERRED_COLOR = '#e2a336';
 
 /** Protected Time is drawn in this blue, dashed, wherever it appears. */
 export const PROTECTED_COLOR = '#0090ff';
 
+export const tierColor = (tier: Tier) => (tier === 'busy' ? BUSY_COLOR : NON_PREFERRED_COLOR);
+
+/** A Schedule's own color, for its card and swatch: red, or blue for Protected Time. */
 export const scheduleColor = (s: { protected: boolean }) =>
-	s.protected ? PROTECTED_COLOR : SCHEDULE_COLOR;
+	s.protected ? PROTECTED_COLOR : BUSY_COLOR;
+
+function stripes(color: string, angle: number, strong: number, weak: number) {
+	return `repeating-linear-gradient(${angle}deg, color-mix(in srgb, ${color} ${strong}%, white) 0 6px, color-mix(in srgb, ${color} ${weak}%, white) 6px 12px)`;
+}
+
+/** Red stripes for Busy time, a shade darker for each further Busy Student (count from 1). */
+export function busyFill(count = 1): string {
+	const strong = Math.min(34 + (count - 1) * 16, 82);
+	return stripes(BUSY_COLOR, 45, strong, Math.round(strong * 0.55));
+}
+
+/** Amber stripes for Non-preferred time, always the one shade. */
+export const nonPreferredFill = (): string => stripes(NON_PREFERRED_COLOR, 135, 44, 20);
+
+export const tierFill = (tier: Tier) => (tier === 'busy' ? busyFill() : nonPreferredFill());
 
 export const DARK_TEXT = '#1f2328';
 

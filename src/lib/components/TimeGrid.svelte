@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { Day, Minute } from '$lib/domain/types';
+	import type { Day, Minute, Tier } from '$lib/domain/types';
 	import type { SpanAction } from '$lib/domain/spans';
 	import type { GridRect } from './gridDrag';
 
@@ -10,7 +10,10 @@
 		color: string;
 		title?: string;
 		subtitle?: string;
-		warning?: boolean;
+		/** A Session's worst Conflict, outlined red for Busy or amber for Non-preferred. */
+		conflict?: Tier;
+		/** A Window's tier, drawn in its stripes. */
+		tier?: Tier;
 		/** Icon names shown before the title, e.g. a Session's Providers. */
 		icons?: string[];
 		/** Drawn faded, as context rather than the focus. */
@@ -24,8 +27,10 @@
 	export interface BackgroundSegment {
 		start: Minute;
 		end: Minute;
-		/** How many Schedules overlap here. */
-		count: number;
+		/** How many selected Students are Busy here. */
+		busy: number;
+		/** How many are Non-preferred here and not Busy. */
+		nonPreferred: number;
 	}
 
 	/**
@@ -55,10 +60,19 @@
 		SplitSquareVertical,
 		Trash2,
 		CalendarMinus,
-		TriangleAlert
+		TriangleAlert,
+		Ban,
+		CircleAlert
 	} from '@lucide/svelte';
 	import type { Block } from '$lib/domain/freeTime';
-	import { PROTECTED_COLOR, SCHEDULE_COLOR, textOn } from '$lib/domain/palette';
+	import {
+		NON_PREFERRED_COLOR,
+		PROTECTED_COLOR,
+		busyFill,
+		nonPreferredFill,
+		textOn,
+		tierFill
+	} from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import {
 		WHOLE_DAY_VIEW,
@@ -110,6 +124,8 @@
 		onduplicate: (copies: RectChange[]) => void;
 		ondelete: (ids: string[]) => void;
 		onmerge: (ids: string[], rect: GridRect) => void;
+		/** When set, right-clicking offers to mark the item (or the selection) Busy or Non-preferred. */
+		ontier?: (ids: string[], tier: Tier) => void;
 	}
 
 	let {
@@ -129,7 +145,8 @@
 		onmenu,
 		onduplicate,
 		ondelete,
-		onmerge
+		onmerge,
+		ontier
 	}: Props = $props();
 
 	const RANGE = GRID_END - GRID_START;
@@ -304,7 +321,14 @@
 	});
 
 	/** The right-click action being hovered, previewed on the grid until the menu closes. */
-	let menuHover = $state<MenuAction | 'merge' | 'deleteAll' | null>(null);
+	let menuHover = $state<MenuChoice | null>(null);
+
+	type TierChoice = 'markBusy' | 'markNonPreferred';
+	type MenuChoice = MenuAction | 'merge' | 'deleteAll' | TierChoice;
+	const TIER_OF: Record<TierChoice, Tier> = { markBusy: 'busy', markNonPreferred: 'nonPreferred' };
+	const isTierChoice = (c: MenuChoice): c is TierChoice => c in TIER_OF;
+	/** What a menu action applies to: the selection, or the item right-clicked. */
+	const menuTargets = () => (menu ? (menu.multi ? [...selectedIds] : [menu.id]) : []);
 
 	type Shown = GridItem & { look?: 'piece' | 'removed' | 'copy' | 'added' };
 
@@ -360,6 +384,10 @@
 			];
 		}
 		if (!menu) return list;
+		if (isTierChoice(hover)) {
+			const targets = new Set(menuTargets());
+			return list.map((i) => (targets.has(i.id) ? { ...i, tier: TIER_OF[hover] } : i));
+		}
 		const target = list.find((i) => i.id === menu!.id);
 		if (!target) return list;
 		let n = 0;
@@ -635,7 +663,7 @@
 		if (!multi) onselect([item.id], false);
 		// Viewport coordinates: the menu is fixed so the grid's scroll area can't clip it.
 		const MENU_W = 220;
-		const MENU_H = 150;
+		const MENU_H = ontier ? 220 : 150;
 		menu = {
 			x: Math.min(e.clientX, window.innerWidth - MENU_W - 8),
 			y: e.clientY + MENU_H > window.innerHeight ? e.clientY - MENU_H : e.clientY,
@@ -685,19 +713,50 @@
 		if (check.rect && !mergeReason) onmerge([...selectedIds], rectOf(check.rect));
 	}
 
-	function act(action: MenuAction | 'merge' | 'deleteAll') {
+	function act(action: MenuChoice) {
 		if (!menu) return;
-		if (action === 'merge') mergeSelection();
+		if (isTierChoice(action)) ontier?.(menuTargets(), TIER_OF[action]);
+		else if (action === 'merge') mergeSelection();
 		else if (action === 'deleteAll') ondelete([...selectedIds]);
 		else onmenu(action, menu.id, menu.day);
 		closeMenu();
 	}
 
-	/** One green, a shade darker for each further Schedule overlapping there. */
-	function shade(count: number) {
-		const strength = Math.min(30 + (count - 1) * 18, 84);
-		return `color-mix(in srgb, ${SCHEDULE_COLOR} ${strength}%, white)`;
-	}
+	/** Red for Busy, darker the more Students are; amber where they're only Non-preferred. */
+	const shade = (seg: BackgroundSegment) =>
+		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill();
+
+	/** Mark Busy and Mark Non-preferred, leaving out whichever every target already is. */
+	const tierActions = $derived.by(() => {
+		if (!menu || !ontier) return [];
+		const targets = new Set(menuTargets());
+		const tiers = items.filter((i) => targets.has(i.id)).map((i) => i.tier);
+		const all = (t: Tier) => tiers.length > 0 && tiers.every((x) => x === t);
+		const n = targets.size;
+		const what = n > 1 ? `${n} ${noun}s` : '';
+		return [
+			...(all('busy')
+				? []
+				: [
+						{
+							action: 'markBusy' as const,
+							icon: Ban,
+							label: n > 1 ? `Mark ${what} Busy` : 'Mark Busy',
+							disabled: null
+						}
+					]),
+			...(all('nonPreferred')
+				? []
+				: [
+						{
+							action: 'markNonPreferred' as const,
+							icon: CircleAlert,
+							label: n > 1 ? `Mark ${what} Non-preferred` : 'Mark Non-preferred',
+							disabled: null
+						}
+					])
+		];
+	});
 
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
@@ -706,6 +765,7 @@
 		if (menu.multi) {
 			const n = selectedIds.length;
 			return [
+				...tierActions,
 				{
 					action: 'merge' as const,
 					icon: Combine,
@@ -722,6 +782,7 @@
 		}
 		const day = DAY_SHORT[menu.day];
 		return [
+			...tierActions,
 			...(multiDay
 				? [
 						{ action: 'detach' as const, icon: Scissors, label: `Detach ${day}`, disabled: null },
@@ -763,6 +824,7 @@
 
 <div
 	class="grid tool-{tool}"
+	style:--non-preferred={NON_PREFERRED_COLOR}
 	class:sessions
 	bind:this={root}
 	class:dragging={dragCursor}
@@ -815,7 +877,7 @@
 									style:height="{ROW_H}px"
 									style:left="{pct(seg.start)}%"
 									style:width="{pct(seg.end) - pct(seg.start)}%"
-									style:background-color={shade(seg.count)}
+									style:background={shade(seg)}
 								></div>
 							{/each}
 						{/each}
@@ -844,11 +906,14 @@
 							class:piece={item.look === 'piece'}
 							class:removed={item.look === 'removed'}
 							class:added={item.look === 'added'}
-							class:warning={item.warning}
+							class:conflict={!!item.conflict}
+							class:non-preferred-conflict={item.conflict === 'nonPreferred'}
 							class:muted={item.muted}
 							class:dashed={item.dashed}
 							data-item={item.id}
 							style:--c={item.color}
+							class:tiered={item.tier && !item.dashed}
+							style:--fill={item.tier ? tierFill(item.tier) : undefined}
 							style:--fg={variant === 'session' ? textOn(item.color) : undefined}
 							style:left="{pct(item.start)}%"
 							style:width="{pct(item.end) - pct(item.start)}%"
@@ -858,7 +923,7 @@
 						>
 							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
 								<div class="label">
-									{#if item.warning}<TriangleAlert size={12} />{/if}
+									{#if item.conflict}<TriangleAlert size={12} />{/if}
 									{#each item.icons ?? [] as icon, i (i)}<PropertyIcon
 											name={icon}
 											size={12}
@@ -1085,6 +1150,10 @@
 		border-left: 4px solid var(--c);
 		color: #1f2328;
 	}
+	.item.window.tiered {
+		background: var(--fill);
+		border-left-color: var(--c);
+	}
 	.item.window.dashed {
 		background: color-mix(in srgb, var(--c) 10%, white);
 		border: 2px dashed var(--c);
@@ -1152,17 +1221,20 @@
 	.item.added {
 		background: repeating-linear-gradient(
 			135deg,
-			rgb(48 164 108 / 0.28) 0 6px,
-			rgb(48 164 108 / 0.12) 6px 12px
+			rgb(37 99 235 / 0.22) 0 6px,
+			rgb(37 99 235 / 0.08) 6px 12px
 		) !important;
-		border: 2px dashed #30a46c !important;
-		color: #1f7a4d;
+		border: 2px dashed var(--accent) !important;
+		color: var(--accent-strong);
 		pointer-events: none;
 		z-index: 1002 !important;
 	}
-	.item.warning {
+	.item.conflict {
 		outline: 2px dashed #e5484d;
 		outline-offset: 1px;
+	}
+	.item.non-preferred-conflict {
+		outline-color: var(--non-preferred);
 	}
 	.item.muted:not(.selected) {
 		opacity: 0.5;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Block } from '$lib/domain/freeTime';
-	import { PROTECTED_COLOR, SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { PROTECTED_COLOR, busyFill, nonPreferredFill, tierFill } from '$lib/domain/palette';
 	import { DAYS, GRID_END, GRID_START, formatTime } from '$lib/domain/time';
 	import type { Minute } from '$lib/domain/types';
 	import { centerOn, moveEdge, panTo, type View } from '$lib/domain/viewport';
@@ -61,8 +61,9 @@
 		onview(drag.mode === 'pan' ? panTo(view, m - drag.offset) : moveEdge(view, drag.mode, m));
 	}
 
-	const shade = (count: number) =>
-		`color-mix(in srgb, ${SCHEDULE_COLOR} ${Math.min(30 + (count - 1) * 18, 84)}%, white)`;
+	/** As the grid draws it: red for Busy, darker the more Students are; amber for Non-preferred. */
+	const shade = (seg: BackgroundSegment) =>
+		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill();
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -84,7 +85,7 @@
 					class="bg"
 					style:left="{pct(seg.start)}%"
 					style:width="{pct(seg.end) - pct(seg.start)}%"
-					style:background={shade(seg.count)}
+					style:background={shade(seg)}
 				></span>
 			{/each}
 			{#each items.filter((i) => i.startDay <= d && d <= i.endDay) as item (item.id)}
@@ -95,6 +96,7 @@
 					style:left="{pct(item.start)}%"
 					style:width="{pct(item.end) - pct(item.start)}%"
 					style:--c={item.color}
+					style:background={item.tier && !item.dashed ? tierFill(item.tier) : undefined}
 				></span>
 			{/each}
 		</div>
