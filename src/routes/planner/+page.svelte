@@ -1,14 +1,7 @@
 <script lang="ts">
 	import { matchesAudience } from '$lib/domain/audience';
 	import { overlaps } from '$lib/domain/intervals';
-	import {
-		blockersFor,
-		conflictLevel,
-		groupProtectedTime,
-		spansOnDay,
-		plannerLayers,
-		stackDays
-	} from '$lib/domain/freeTime';
+	import { blockersFor, conflictLevel, spansOnDay, plannerLayers } from '$lib/domain/freeTime';
 	import { busyFill, nonPreferredFill } from '$lib/domain/palette';
 	import {
 		NO_PROVIDER_COLOR,
@@ -50,11 +43,6 @@
 
 	/** How many selected Students are Busy or Non-preferred, each resolved on their own. */
 	const background = $derived(DAYS.map((d) => plannerLayers(chosen, data.schedules, d)));
-
-	/** Where any selected Student has Protected Time, which frees only them. */
-	const outlines = $derived(
-		stackDays(DAYS.map((d) => groupProtectedTime(chosen, data.schedules, d)))
-	);
 
 	const providerOf = $derived(new Map(data.providers.map((p) => [p.id, p])));
 	/** The Provider whose week this is, or null for Everyone. */
@@ -315,7 +303,6 @@
 				noun="Session"
 				variant="session"
 				{background}
-				{outlines}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -335,10 +322,11 @@
 				<span class="sw" style:background={busyFill(3)}></span>
 				Busy, darker the more Students are
 			</span>
-			<span class="key"
-				><span class="sw" style:background={nonPreferredFill()}></span> Non-preferred</span
-			>
-			<span class="key"><span class="sw protected"></span> Protected Time</span>
+			<span class="key">
+				<span class="sw" style:background={nonPreferredFill()}></span>
+				<span class="sw" style:background={nonPreferredFill(3)}></span>
+				Non-preferred, darker the more Students are
+			</span>
 			<span class="key">
 				<span class="sw session" style:background={focused?.color ?? NO_PROVIDER_COLOR}></span>
 				{focused ? `${focused.name}’s Sessions` : 'Sessions, in their Provider’s color'}
@@ -431,10 +419,6 @@
 		border-radius: 3px;
 		border: 1px solid #c9cbd1;
 		box-sizing: border-box;
-	}
-	.sw.protected {
-		background: color-mix(in srgb, #0090ff 10%, white);
-		border: 2px dashed #0090ff;
 	}
 	.sw.free {
 		background: white;

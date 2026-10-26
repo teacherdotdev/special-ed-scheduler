@@ -63,7 +63,7 @@
 
 	/** As the grid draws it: red for Busy, darker the more Students are; amber for Non-preferred. */
 	const shade = (seg: BackgroundSegment) =>
-		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill();
+		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

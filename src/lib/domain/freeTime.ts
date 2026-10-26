@@ -76,15 +76,6 @@ export function freeTime(
 	return subtract(WHOLE_DAY, union(busy, nonPreferred, sessions));
 }
 
-/** Where any Student in a group has Protected Time, for the Planner to outline. */
-export function groupProtectedTime(
-	students: Student[],
-	schedules: Schedule[],
-	day: Day
-): Interval[] {
-	return union(...students.map((st) => protectedTime(st, schedules, day)));
-}
-
 /** Time that's Free Time for every Student in the group. */
 export function commonFreeTime(
 	students: Student[],
