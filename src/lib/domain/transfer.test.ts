@@ -377,3 +377,28 @@ describe('Provider weeks', () => {
 		expect(target.students).toHaveLength(1);
 	});
 });
+
+describe('has all of Conditions', () => {
+	it('travel with Exports and keep matching after import', () => {
+		const data = source();
+		data.properties.push({
+			id: 'svc',
+			name: 'Services',
+			type: 'multiSelect',
+			options: ['Speech', 'OT'],
+			icon: 'tag',
+			showInSessions: false
+		});
+		data.schedules[1].audience = {
+			kind: 'conditions',
+			conditions: [{ propertyId: 'svc', op: 'allOf', values: ['Speech', 'OT'] }]
+		};
+		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
+		const target = teammate();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, ids('n'));
+		const svc = target.properties.find((p) => p.name === 'Services')!;
+		expect(target.schedules[0].audience.conditions).toEqual([
+			{ propertyId: svc.id, op: 'allOf', values: ['Speech', 'OT'] }
+		]);
+	});
+});

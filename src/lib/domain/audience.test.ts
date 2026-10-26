@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { matchesAudience, removePropertyFromAudience } from './audience';
-import { NAME_PROPERTY_ID, type Audience, type Student } from './types';
+import {
+	describeCondition,
+	duplicateProperties,
+	matchesAudience,
+	mergeConditions,
+	removePropertyFromAudience
+} from './audience';
+import {
+	NAME_PROPERTY_ID,
+	type Audience,
+	type Condition,
+	type Property,
+	type Student
+} from './types';
 
 const grade = 'grade';
 const el = 'el';
@@ -87,5 +99,112 @@ describe('switching to Everyone', () => {
 		};
 		expect(matchesAudience(stacy, a)).toBe(true);
 		expect(matchesAudience(stacy, { ...a, kind: 'conditions' })).toBe(false);
+	});
+});
+
+const properties: Property[] = [
+	{ id: grade, name: 'Grade', type: 'select', options: [], icon: 'tag', showInSessions: false },
+	{
+		id: 'services',
+		name: 'Services',
+		type: 'multiSelect',
+		options: [],
+		icon: 'tag',
+		showInSessions: false
+	},
+	{ id: el, name: 'EL', type: 'checkbox', options: [], icon: 'tag', showInSessions: false }
+];
+
+describe('has all of', () => {
+	const ava: Student = { id: 'a', name: 'Ava', values: { services: ['Speech', 'OT'] } };
+	const ben: Student = { id: 'b', name: 'Ben', values: { services: ['Speech'] } };
+	const allOf = (values: string[]): Audience => ({
+		kind: 'conditions',
+		conditions: [{ propertyId: 'services', op: 'allOf', values }]
+	});
+
+	it('matches only Students with every given Option', () => {
+		expect(matchesAudience(ava, allOf(['speech', 'OT']))).toBe(true);
+		expect(matchesAudience(ben, allOf(['Speech', 'OT']))).toBe(false);
+		expect(matchesAudience(ben, allOf(['Speech']))).toBe(true);
+	});
+
+	it('matches no one until an Option is chosen', () => {
+		expect(matchesAudience(ava, allOf([]))).toBe(false);
+	});
+});
+
+describe('describeCondition', () => {
+	it('reads Select as "is … or", Multi-select as "has … or" or "has … and"', () => {
+		const d = (c: Condition) => describeCondition(c, properties);
+		expect(d({ propertyId: grade, op: 'anyOf', values: ['4th', '5th'] })).toBe(
+			'Grade is 4th or 5th'
+		);
+		expect(d({ propertyId: 'services', op: 'anyOf', values: ['Speech', 'OT'] })).toBe(
+			'Services has Speech or OT'
+		);
+		expect(d({ propertyId: 'services', op: 'allOf', values: ['Speech', 'OT'] })).toBe(
+			'Services has Speech and OT'
+		);
+		expect(d({ propertyId: 'services', op: 'allOf', values: [] })).toBe('Services has …');
+		expect(d({ propertyId: el, op: 'checked' })).toBe('EL is checked');
+	});
+});
+
+describe('duplicate Conditions', () => {
+	const audience = (conditions: Condition[]): Audience => ({ kind: 'conditions', conditions });
+
+	it('finds Properties with more than one Condition', () => {
+		const a = audience([
+			{ propertyId: grade, op: 'anyOf', values: ['4th'] },
+			{ propertyId: el, op: 'checked' },
+			{ propertyId: grade, op: 'anyOf', values: ['5th'] }
+		]);
+		expect(duplicateProperties(a)).toEqual([grade]);
+		expect(duplicateProperties(audience([{ propertyId: el, op: 'checked' }]))).toEqual([]);
+	});
+
+	it('merges a Select’s Conditions into one "is any of", where the first was', () => {
+		const merged = mergeConditions(
+			[
+				{ propertyId: el, op: 'checked' },
+				{ propertyId: grade, op: 'anyOf', values: ['4th'] },
+				{ propertyId: grade, op: 'anyOf', values: ['5th', '4TH'] }
+			],
+			grade,
+			properties
+		);
+		expect(merged).toEqual([
+			{ propertyId: el, op: 'checked' },
+			{ propertyId: grade, op: 'anyOf', values: ['4th', '5th'] }
+		]);
+		expect(matchesAudience(timmy, audience(merged))).toBe(true);
+	});
+
+	it('keeps one-value Multi-select Conditions meaning "has all of"', () => {
+		const services = (values: string[]): Condition => ({
+			propertyId: 'services',
+			op: 'anyOf',
+			values
+		});
+		expect(
+			mergeConditions([services(['Speech']), services(['OT'])], 'services', properties)
+		).toEqual([{ propertyId: 'services', op: 'allOf', values: ['Speech', 'OT'] }]);
+		expect(
+			mergeConditions([services(['Speech', 'PT']), services(['OT'])], 'services', properties)
+		).toEqual([{ propertyId: 'services', op: 'anyOf', values: ['Speech', 'PT', 'OT'] }]);
+	});
+
+	it('keeps a Checkbox’s first Condition', () => {
+		expect(
+			mergeConditions(
+				[
+					{ propertyId: el, op: 'unchecked' },
+					{ propertyId: el, op: 'checked' }
+				],
+				el,
+				properties
+			)
+		).toEqual([{ propertyId: el, op: 'unchecked' }]);
 	});
 });

@@ -32,9 +32,16 @@ export interface Student {
 /** Sentinel property id for Conditions on a Student's Name. */
 export const NAME_PROPERTY_ID = '__name__';
 
+/**
+ * "Is any of" the values, or (for a Multi-select only) "has all of" them; or a
+ * Checkbox being checked or unchecked.
+ */
 export type Condition =
-	| { propertyId: string; op: 'anyOf'; values: string[] }
+	| { propertyId: string; op: 'anyOf' | 'allOf'; values: string[] }
 	| { propertyId: string; op: 'checked' | 'unchecked' };
+
+/** A Condition that lists values, as opposed to a Checkbox one. */
+export type ValuesCondition = Extract<Condition, { values: string[] }>;
 
 /**
  * Everyone, or Students matching all Conditions. The Conditions are kept while

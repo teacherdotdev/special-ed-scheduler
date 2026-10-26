@@ -1,10 +1,10 @@
-import { normalizeText, textValues } from './audience';
+import { hasValues, normalizeText, textValues } from './audience';
 import {
 	NAME_PROPERTY_ID,
 	type AppData,
-	type Condition,
 	type Property,
-	type PropertyType
+	type PropertyType,
+	type ValuesCondition
 } from './types';
 
 /** Select and Multi-select Properties take Options; Checkboxes and Text don't. */
@@ -42,7 +42,7 @@ export function inOptionOrder(values: string[], options: string[]): string[] {
  * value can always be unchecked.
  */
 export function conditionChoices(
-	condition: Extract<Condition, { op: 'anyOf' }>,
+	condition: ValuesCondition,
 	data: Pick<AppData, 'properties' | 'students'>
 ): string[] {
 	const property = data.properties.find((p) => p.id === condition.propertyId);
@@ -66,7 +66,7 @@ export function ensureOptions(data: AppData): void {
 		for (const s of data.students) p.options = textValues(s, p.id).reduce(withOption, p.options);
 		for (const sch of data.schedules) {
 			for (const c of sch.audience.conditions)
-				if (c.propertyId === p.id && c.op === 'anyOf')
+				if (c.propertyId === p.id && hasValues(c))
 					p.options = c.values.reduce(withOption, p.options);
 		}
 	}
@@ -92,7 +92,7 @@ export function deleteOption(data: AppData, propertyId: string, option: string):
 	}
 	for (const sch of data.schedules) {
 		for (const c of sch.audience.conditions)
-			if (c.propertyId === propertyId && c.op === 'anyOf')
+			if (c.propertyId === propertyId && hasValues(c))
 				c.values = c.values.filter((v) => normalizeText(v) !== key);
 	}
 }

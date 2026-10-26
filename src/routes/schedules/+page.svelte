@@ -14,7 +14,12 @@
 	import Popover from '$lib/components/Popover.svelte';
 	import ScheduleThumbnail from '$lib/components/ScheduleThumbnail.svelte';
 	import { scheduleColor } from '$lib/domain/palette';
-	import { audienceMembers, describeAudience, hasNoAudience } from '$lib/domain/audience';
+	import {
+		audienceMembers,
+		describeAudience,
+		duplicateProperties,
+		hasNoAudience
+	} from '$lib/domain/audience';
 	import { buildExport } from '$lib/domain/transfer';
 	import type { Schedule } from '$lib/domain/types';
 	import { importer } from '$lib/state/importer.svelte';
@@ -71,6 +76,7 @@
 		<div class="cards">
 			{#each data.schedules as s (s.id)}
 				{@const members = audienceMembers(data.students, s.audience).length}
+				{@const warn = hasNoAudience(s.audience) || duplicateProperties(s.audience).length > 0}
 				<div class="card" style:--c={scheduleColor(s)}>
 					<div class="top">
 						<span class="swatch"></span>
@@ -123,8 +129,8 @@
 							</Popover>
 						</div>
 					</div>
-					<div class="audience" class:warn={hasNoAudience(s.audience)}>
-						{#if hasNoAudience(s.audience)}<TriangleAlert size={13} />{/if}
+					<div class="audience" class:warn>
+						{#if warn}<TriangleAlert size={13} />{/if}
 						{describeAudience(s.audience, data.properties)}
 					</div>
 					<div class="bottom">
