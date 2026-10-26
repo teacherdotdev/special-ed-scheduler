@@ -61,7 +61,7 @@ An Audience that matches every Student on the Caseload, present and future.
 _Avoid_: All students, select all
 
 **Condition**:
-One test on a Student's Property within an Audience: a Select or Multi-select Property "is any of" given Options (a Multi-select matches if the Student has at least one of them), a Text Property "is any of" given values its Students have, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition, the same way as Text.
+One test on a Student's Property within an Audience: a Select Property "is any of" given Options, a Multi-select Property "has any of" or "has all of" given Options, a Text Property "is any of" given values its Students have, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition, the same way as Text. An Audience has at most one Condition per Property, so choosing more values always widens a Condition (or, for "has all of", narrows it) and never makes an impossible pair like "Grade is 4th" and "Grade is 5th".
 _Avoid_: Filter, rule, clause
 
 **Template Week**:
