@@ -13,7 +13,7 @@
 	const x = (m: number) => ((m - GRID_START) / (GRID_END - GRID_START)) * W;
 
 	/**
-	 * The Schedule's marked time, as drawn in its editor: red for Busy, amber for
+	 * The Schedule's marked time, as drawn in its editor: red for Busy, yellow for
 	 * Non-preferred, or for Protected Time, the time it keeps free.
 	 */
 	const marked = $derived(

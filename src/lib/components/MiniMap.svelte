@@ -61,7 +61,7 @@
 		onview(drag.mode === 'pan' ? panTo(view, m - drag.offset) : moveEdge(view, drag.mode, m));
 	}
 
-	/** As the grid draws it: red for Busy, darker the more Students are; amber for Non-preferred. */
+	/** As the grid draws it: red for Busy, darker the more Students are; yellow for Non-preferred. */
 	const shade = (seg: BackgroundSegment) =>
 		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 </script>
