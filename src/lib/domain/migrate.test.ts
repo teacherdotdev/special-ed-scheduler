@@ -9,7 +9,7 @@ import {
 	repairSpans
 } from './migrate';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Day, Property, Schedule, Student } from './types';
+import type { AppData, Day, Property, Schedule, Student, Window } from './types';
 
 describe('repairSpans', () => {
 	it('gives repeated Window ids fresh ones and drops display fields', () => {
@@ -130,7 +130,7 @@ describe('migrateSchedules', () => {
 		);
 		expect(s).not.toHaveProperty('mode');
 		expect(s.name).toBe('School Hours');
-		expect(s.protected).toBe(false);
+		expect(s.kind).toBe('busy');
 		expect(s.windows).toEqual([
 			{ id: 'n1', startDay: 0, endDay: 4, start: GRID_START, end: 540 },
 			{ id: 'n2', startDay: 0, endDay: 4, start: 855, end: GRID_END }
@@ -143,8 +143,35 @@ describe('migrateSchedules', () => {
 			legacy('lunch', 'blocking', [[0, 4, 660, 690]])
 		]);
 		expect(deny.windows).toEqual([{ id: 'recess0', startDay: 0, endDay: 4, start: 600, end: 645 }]);
-		expect(blocking.protected).toBe(false);
+		expect(blocking.kind).toBe('busy');
 		expect(blocking).not.toHaveProperty('mode');
+	});
+
+	it('gives each Schedule a kind from the old Protected flag and Window tiers', () => {
+		const tiered = (tiers: string[]) =>
+			tiers.map((tier, i) => ({ id: `w${i}`, startDay: 0, endDay: 0, start: 600, end: 645, tier }));
+		const base = legacy('x', 'deny', []);
+		const [plain, prot, nonPreferred, mixed, empty] = migrateSchedules([
+			base,
+			{ ...base, protected: true, windows: tiered(['nonPreferred']) },
+			{ ...base, windows: tiered(['nonPreferred', 'nonPreferred']) },
+			{ ...base, windows: tiered(['busy', 'nonPreferred']) },
+			{ ...base, windows: [] }
+		] as unknown as Schedule[]);
+		expect([plain, prot, nonPreferred, mixed, empty].map((s) => s.kind)).toEqual([
+			'busy',
+			'protected',
+			'nonPreferred',
+			'busy',
+			'busy'
+		]);
+		expect(prot).not.toHaveProperty('protected');
+		expect(nonPreferred.windows.every((w) => !('tier' in w))).toBe(true);
+	});
+
+	it('keeps a kind already set', () => {
+		const [s] = migrateSchedules([{ ...legacy('x', 'deny', []), kind: 'nonPreferred' }]);
+		expect(s.kind).toBe('nonPreferred');
 	});
 });
 

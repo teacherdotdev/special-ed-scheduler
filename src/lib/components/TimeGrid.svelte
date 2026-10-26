@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { Day, Minute } from '$lib/domain/types';
+	import type { Day, Minute, Tier } from '$lib/domain/types';
 	import type { SpanAction } from '$lib/domain/spans';
 	import type { GridRect } from './gridDrag';
 
@@ -10,7 +10,10 @@
 		color: string;
 		title?: string;
 		subtitle?: string;
-		warning?: boolean;
+		/** A Session's worst Conflict, outlined red for Busy or yellow for Non-preferred. */
+		conflict?: Tier;
+		/** The kind of time a Window marks, drawn in its stripes. */
+		tier?: Tier;
 		/** Icon names shown before the title, e.g. a Session's Providers. */
 		icons?: string[];
 		/** Drawn faded, as context rather than the focus. */
@@ -24,8 +27,10 @@
 	export interface BackgroundSegment {
 		start: Minute;
 		end: Minute;
-		/** How many Schedules overlap here. */
-		count: number;
+		/** How many selected Students are Busy here. */
+		busy: number;
+		/** How many are Non-preferred here and not Busy. */
+		nonPreferred: number;
 	}
 
 	/**
@@ -58,7 +63,14 @@
 		TriangleAlert
 	} from '@lucide/svelte';
 	import type { Block } from '$lib/domain/freeTime';
-	import { PROTECTED_COLOR, SCHEDULE_COLOR, textOn } from '$lib/domain/palette';
+	import {
+		NON_PREFERRED_COLOR,
+		PROTECTED_COLOR,
+		busyFill,
+		nonPreferredFill,
+		textOn,
+		tierFill
+	} from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import {
 		WHOLE_DAY_VIEW,
@@ -304,7 +316,9 @@
 	});
 
 	/** The right-click action being hovered, previewed on the grid until the menu closes. */
-	let menuHover = $state<MenuAction | 'merge' | 'deleteAll' | null>(null);
+	let menuHover = $state<MenuChoice | null>(null);
+
+	type MenuChoice = MenuAction | 'merge' | 'deleteAll';
 
 	type Shown = GridItem & { look?: 'piece' | 'removed' | 'copy' | 'added' };
 
@@ -685,7 +699,7 @@
 		if (check.rect && !mergeReason) onmerge([...selectedIds], rectOf(check.rect));
 	}
 
-	function act(action: MenuAction | 'merge' | 'deleteAll') {
+	function act(action: MenuChoice) {
 		if (!menu) return;
 		if (action === 'merge') mergeSelection();
 		else if (action === 'deleteAll') ondelete([...selectedIds]);
@@ -693,11 +707,9 @@
 		closeMenu();
 	}
 
-	/** One green, a shade darker for each further Schedule overlapping there. */
-	function shade(count: number) {
-		const strength = Math.min(30 + (count - 1) * 18, 84);
-		return `color-mix(in srgb, ${SCHEDULE_COLOR} ${strength}%, white)`;
-	}
+	/** Red for Busy and yellow where they're only Non-preferred, each darker the more Students are. */
+	const shade = (seg: BackgroundSegment) =>
+		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
@@ -763,6 +775,7 @@
 
 <div
 	class="grid tool-{tool}"
+	style:--non-preferred="color-mix(in srgb, {NON_PREFERRED_COLOR} 75%, black)"
 	class:sessions
 	bind:this={root}
 	class:dragging={dragCursor}
@@ -815,7 +828,7 @@
 									style:height="{ROW_H}px"
 									style:left="{pct(seg.start)}%"
 									style:width="{pct(seg.end) - pct(seg.start)}%"
-									style:background-color={shade(seg.count)}
+									style:background={shade(seg)}
 								></div>
 							{/each}
 						{/each}
@@ -844,11 +857,14 @@
 							class:piece={item.look === 'piece'}
 							class:removed={item.look === 'removed'}
 							class:added={item.look === 'added'}
-							class:warning={item.warning}
+							class:conflict={!!item.conflict}
+							class:non-preferred-conflict={item.conflict === 'nonPreferred'}
 							class:muted={item.muted}
 							class:dashed={item.dashed}
 							data-item={item.id}
 							style:--c={item.color}
+							class:tiered={item.tier && !item.dashed}
+							style:--fill={item.tier ? tierFill(item.tier) : undefined}
 							style:--fg={variant === 'session' ? textOn(item.color) : undefined}
 							style:left="{pct(item.start)}%"
 							style:width="{pct(item.end) - pct(item.start)}%"
@@ -858,7 +874,7 @@
 						>
 							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
 								<div class="label">
-									{#if item.warning}<TriangleAlert size={12} />{/if}
+									{#if item.conflict}<TriangleAlert size={12} />{/if}
 									{#each item.icons ?? [] as icon, i (i)}<PropertyIcon
 											name={icon}
 											size={12}
@@ -1085,6 +1101,10 @@
 		border-left: 4px solid var(--c);
 		color: #1f2328;
 	}
+	.item.window.tiered {
+		background: var(--fill);
+		border-left-color: var(--c);
+	}
 	.item.window.dashed {
 		background: color-mix(in srgb, var(--c) 10%, white);
 		border: 2px dashed var(--c);
@@ -1152,17 +1172,20 @@
 	.item.added {
 		background: repeating-linear-gradient(
 			135deg,
-			rgb(48 164 108 / 0.28) 0 6px,
-			rgb(48 164 108 / 0.12) 6px 12px
+			rgb(37 99 235 / 0.22) 0 6px,
+			rgb(37 99 235 / 0.08) 6px 12px
 		) !important;
-		border: 2px dashed #30a46c !important;
-		color: #1f7a4d;
+		border: 2px dashed var(--accent) !important;
+		color: var(--accent-strong);
 		pointer-events: none;
 		z-index: 1002 !important;
 	}
-	.item.warning {
+	.item.conflict {
 		outline: 2px dashed #e5484d;
 		outline-offset: 1px;
+	}
+	.item.non-preferred-conflict {
+		outline-color: var(--non-preferred);
 	}
 	.item.muted:not(.selected) {
 		opacity: 0.5;

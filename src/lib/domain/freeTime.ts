@@ -2,21 +2,12 @@ import { matchesAudience } from './audience';
 import { intersect, overlaps, subtract, union, type Interval } from './intervals';
 import { coversDay } from './spans';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Day, Schedule, Session, Span, Student } from './types';
+import type { AppData, Day, Schedule, Session, Span, Student, Tier } from './types';
 
 const WHOLE_DAY: Interval[] = [[GRID_START, GRID_END]];
 
 export function spansOnDay(spans: Span[], day: Day): Interval[] {
 	return union(spans.filter((s) => coversDay(s, day)).map((s) => [s.start, s.end] as Interval));
-}
-
-/**
- * The time a Schedule takes away from a Student on a day: its marked time,
- * less the Student's Protected Time. Protected Time itself takes nothing.
- */
-export function takenBySchedule(schedule: Schedule, day: Day, kept: Interval[] = []): Interval[] {
-	if (schedule.protected) return [];
-	return subtract(spansOnDay(schedule.windows, day), kept);
 }
 
 /** The time a Student's Protected Time keeps free on a day, whatever else covers it. */
@@ -25,7 +16,7 @@ export function protectedTime(student: Student, schedules: Schedule[], day: Day)
 		WHOLE_DAY,
 		union(
 			...schedulesFor(student, schedules)
-				.filter((s) => s.protected)
+				.filter((s) => s.kind === 'protected')
 				.map((s) => spansOnDay(s.windows, day))
 		)
 	);
@@ -39,9 +30,37 @@ export function sessionsFor(studentId: string, sessions: Session[]): Session[] {
 	return sessions.filter((s) => s.studentIds.includes(studentId));
 }
 
+/** The time a Schedule of one kind marks on a day, less any time kept free. */
+function tierTime(schedule: Schedule, tier: Tier, day: Day, kept: Interval[]): Interval[] {
+	if (schedule.kind !== tier) return [];
+	return subtract(spansOnDay(schedule.windows, day), kept);
+}
+
+/** One Student's Schedules resolved on their own: where they're Busy, and where only Non-preferred. */
+export interface Resolved {
+	busy: Interval[];
+	nonPreferred: Interval[];
+}
+
 /**
- * Time outside every Schedule, plus Protected Time, less Sessions. A Student
- * with no Schedules is free all day.
+ * Resolve one Student's Schedules for a day: Protected Time over Busy over
+ * Non-preferred. However many Schedules overlap, the Student is Busy once.
+ * Only the Student's own Protected Time frees their time (ADR 0006).
+ */
+export function resolveStudent(student: Student, schedules: Schedule[], day: Day): Resolved {
+	const mine = schedulesFor(student, schedules);
+	const kept = protectedTime(student, schedules, day);
+	const busy = union(...mine.map((s) => tierTime(s, 'busy', day, kept)));
+	const nonPreferred = subtract(
+		union(...mine.map((s) => tierTime(s, 'nonPreferred', day, kept))),
+		busy
+	);
+	return { busy, nonPreferred };
+}
+
+/**
+ * Time outside every Busy and Non-preferred Schedule, plus Protected Time, less
+ * Sessions. A Student with no Schedules is free all day.
  */
 export function freeTime(
 	student: Student,
@@ -49,89 +68,68 @@ export function freeTime(
 	day: Day,
 	options: { excludeSessionId?: string } = {}
 ): Interval[] {
-	const applicable = schedulesFor(student, data.schedules);
-	const busy = union(
-		...applicable.filter((s) => !s.protected).map((s) => spansOnDay(s.windows, day))
-	);
-	const free = union(subtract(WHOLE_DAY, busy), protectedTime(student, data.schedules, day));
+	const { busy, nonPreferred } = resolveStudent(student, data.schedules, day);
 	const sessions = spansOnDay(
 		sessionsFor(student.id, data.sessions).filter((s) => s.id !== options.excludeSessionId),
 		day
 	);
-	return subtract(free, sessions);
+	return subtract(WHOLE_DAY, union(busy, nonPreferred, sessions));
 }
 
-/** The time any Student in a group has Protected Time, which the Planner keeps free for all of them. */
-export function groupProtectedTime(
-	students: Student[],
-	schedules: Schedule[],
-	day: Day
-): Interval[] {
-	return union(...students.map((st) => protectedTime(st, schedules, day)));
-}
-
-/**
- * Time free for every Student in the group, plus any of their Protected Time,
- * less all of their Sessions. Booking into Protected Time that isn't some
- * Student's own Free Time still makes a Conflict for that Student.
- */
+/** Time that's Free Time for every Student in the group. */
 export function commonFreeTime(
 	students: Student[],
 	data: Pick<AppData, 'schedules' | 'sessions'>,
 	day: Day
 ): Interval[] {
-	const free = students.reduce((acc, s) => intersect(acc, freeTime(s, data, day)), WHOLE_DAY);
-	const sessions = union(...students.map((s) => spansOnDay(sessionsFor(s.id, data.sessions), day)));
-	return union(free, subtract(groupProtectedTime(students, data.schedules, day), sessions));
+	return students.reduce((acc, s) => intersect(acc, freeTime(s, data, day)), WHOLE_DAY);
 }
 
 export interface Layer {
 	start: number;
 	end: number;
-	/** Schedules covering this time for at least one selected Student, in Schedule order. */
-	scheduleIds: string[];
+	/** How many selected Students are Busy here. */
+	busy: number;
+	/** How many are Non-preferred here and not Busy. */
+	nonPreferred: number;
 }
 
 /**
- * Split a day into segments by which Schedules take time from at least one
- * selected Student, for the Planner. Any selected Student's Protected Time
- * leaves a hole in every Schedule, for the whole group.
+ * Split a day into segments by how many selected Students are Busy or
+ * Non-preferred, for the Planner. Each Student is resolved on their own first,
+ * so a Student under two Schedules still counts once.
  */
 export function plannerLayers(students: Student[], schedules: Schedule[], day: Day): Layer[] {
-	const kept = groupProtectedTime(students, schedules, day);
-	const taken = schedules
-		.filter((s) => !s.protected && students.some((st) => matchesAudience(st, s.audience)))
-		.map((s) => ({ id: s.id, intervals: takenBySchedule(s, day, kept) }));
-	return segment(taken);
-}
-
-function segment(taken: { id: string; intervals: Interval[] }[]): Layer[] {
+	const resolved = students.map((st) => resolveStudent(st, schedules, day));
 	const edges = new Set<number>();
-	for (const t of taken) for (const [s, e] of t.intervals) edges.add(s).add(e);
+	for (const r of resolved)
+		for (const [s, e] of [...r.busy, ...r.nonPreferred]) edges.add(s).add(e);
 	const sorted = [...edges].sort((a, b) => a - b);
+	const covers = (intervals: Interval[], start: number, end: number) =>
+		intervals.some(([s, e]) => s <= start && end <= e);
 
 	const layers: Layer[] = [];
 	for (let i = 0; i < sorted.length - 1; i++) {
 		const [start, end] = [sorted[i], sorted[i + 1]];
-		const scheduleIds = taken
-			.filter((t) => t.intervals.some(([s, e]) => s <= start && end <= e))
-			.map((t) => t.id);
-		if (scheduleIds.length === 0) continue;
+		const busy = resolved.filter((r) => covers(r.busy, start, end)).length;
+		const nonPreferred = resolved.filter((r) => covers(r.nonPreferred, start, end)).length;
+		if (busy === 0 && nonPreferred === 0) continue;
 		const last = layers[layers.length - 1];
-		if (last && last.end === start && sameIds(last.scheduleIds, scheduleIds)) last.end = end;
-		else layers.push({ start, end, scheduleIds });
+		if (last && last.end === start && last.busy === busy && last.nonPreferred === nonPreferred)
+			last.end = end;
+		else layers.push({ start, end, busy, nonPreferred });
 	}
 	return layers;
 }
 
-function sameIds(a: string[], b: string[]) {
-	return a.length === b.length && a.every((x, i) => x === b[i]);
-}
+/** Busy: Busy time or another Session. Non-preferred: only Non-preferred time. */
+export type ConflictLevel = Tier;
 
 export interface Blocker {
 	label: string;
 	kind: 'schedule' | 'session';
 	id: string;
+	level: ConflictLevel;
 }
 
 /** What keeps a Student from being free at some point inside a range on a day. */
@@ -140,22 +138,18 @@ export function blockersFor(
 	data: Pick<AppData, 'schedules' | 'sessions'>,
 	day: Day,
 	range: Interval,
-	options: {
-		excludeSessionId?: string;
-		/** Protected Time of others the Student is grouped with, which also overrides their Schedules. */
-		alsoKept?: Interval[];
-	} = {}
+	options: { excludeSessionId?: string } = {}
 ): Blocker[] {
 	const out: Blocker[] = [];
-	const kept = union(protectedTime(student, data.schedules, day), options.alsoKept ?? []);
+	const kept = protectedTime(student, data.schedules, day);
 	for (const s of schedulesFor(student, data.schedules)) {
-		if (overlaps(takenBySchedule(s, day, kept), [range]))
-			out.push({ label: s.name || 'Untitled schedule', kind: 'schedule', id: s.id });
+		if (s.kind === 'protected' || !overlaps(tierTime(s, s.kind, day, kept), [range])) continue;
+		out.push({ label: s.name || 'Untitled schedule', kind: 'schedule', id: s.id, level: s.kind });
 	}
 	for (const s of sessionsFor(student.id, data.sessions)) {
 		if (s.id === options.excludeSessionId) continue;
 		if (overlaps(spansOnDay([s], day), [range]))
-			out.push({ label: s.title || 'Another Session', kind: 'session', id: s.id });
+			out.push({ label: s.title || 'Another Session', kind: 'session', id: s.id, level: 'busy' });
 	}
 	return out;
 }
@@ -168,8 +162,7 @@ export interface Conflict {
 
 /**
  * A Session conflicts wherever it covers time that isn't one of its Students'
- * Free Time, except that any of its Students' Protected Time frees it from
- * every Schedule for all of them. Other Sessions still conflict there.
+ * Free Time. Each Student's own Protected Time frees only them.
  */
 export function sessionConflicts(session: Session, data: AppData): Conflict[] {
 	const out: Conflict[] = [];
@@ -180,8 +173,7 @@ export function sessionConflicts(session: Session, data: AppData): Conflict[] {
 		for (let d = session.startDay; d <= session.endDay; d++) {
 			const day = d as Day;
 			const blockers = blockersFor(student, data, day, [session.start, session.end], {
-				excludeSessionId: session.id,
-				alsoKept: groupProtectedTime(students, data.schedules, day)
+				excludeSessionId: session.id
 			});
 			if (blockers.length > 0) out.push({ studentId: student.id, day, blockers });
 		}
@@ -212,12 +204,15 @@ export function providerConflicts(session: Session, sessions: Session[]): Provid
 	return out;
 }
 
-/** Whether a Session has any Conflict, for its Students or its Providers. */
-export function hasConflict(session: Session, data: AppData): boolean {
-	return (
-		providerConflicts(session, data.sessions).length > 0 ||
-		sessionConflicts(session, data).length > 0
-	);
+/**
+ * A Session's worst Conflict, for its Students or its Providers: Busy, then
+ * Non-preferred, or null if it has none.
+ */
+export function conflictLevel(session: Session, data: AppData): ConflictLevel | null {
+	if (providerConflicts(session, data.sessions).length > 0) return 'busy';
+	const levels = sessionConflicts(session, data).flatMap((c) => c.blockers.map((b) => b.level));
+	if (levels.includes('busy')) return 'busy';
+	return levels.length ? 'nonPreferred' : null;
 }
 
 export interface Block {

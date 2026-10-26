@@ -32,9 +32,16 @@ export interface Student {
 /** Sentinel property id for Conditions on a Student's Name. */
 export const NAME_PROPERTY_ID = '__name__';
 
+/**
+ * "Is any of" the values, or (for a Multi-select only) "has all of" them; or a
+ * Checkbox being checked or unchecked.
+ */
 export type Condition =
-	| { propertyId: string; op: 'anyOf'; values: string[] }
+	| { propertyId: string; op: 'anyOf' | 'allOf'; values: string[] }
 	| { propertyId: string; op: 'checked' | 'unchecked' };
+
+/** A Condition that lists values, as opposed to a Checkbox one. */
+export type ValuesCondition = Extract<Condition, { values: string[] }>;
 
 /**
  * Everyone, or Students matching all Conditions. The Conditions are kept while
@@ -57,17 +64,20 @@ export interface Span {
 	end: Minute;
 }
 
+/** Busy: its Students can't be seen then. Non-preferred: they could be, but would rather not. */
+export type Tier = 'busy' | 'nonPreferred';
+
+/** Protected Time keeps its marked time free for its own Students over every other Schedule. */
+export type ScheduleKind = Tier | 'protected';
+
 export type Window = Span;
 
 export interface Schedule {
 	id: string;
 	name: string;
 	color: string;
-	/**
-	 * Protected Time keeps its marked time free for its Students over every other
-	 * Schedule. Otherwise the marked time is when its Students can't be seen.
-	 */
-	protected: boolean;
+	/** What its marked time means for its Students; every Window in it is of this kind. */
+	kind: ScheduleKind;
 	audience: Audience;
 	windows: Window[];
 }

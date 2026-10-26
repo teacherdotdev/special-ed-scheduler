@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Plus, User, X } from '@lucide/svelte';
-	import { describeCondition, normalizeText } from '$lib/domain/audience';
+	import { describeCondition, hasValues, normalizeText, propertyName } from '$lib/domain/audience';
 	import { conditionChoices } from '$lib/domain/options';
 	import { NAME_PROPERTY_ID, type Condition } from '$lib/domain/types';
 	import { store } from '$lib/state/store.svelte';
@@ -16,6 +16,11 @@
 
 	let { conditions, onchange, addLabel }: Props = $props();
 
+	const MATCHES = [
+		{ op: 'anyOf', label: 'has any of' },
+		{ op: 'allOf', label: 'has all of' }
+	] as const;
+
 	let openIdx = $state<number | null>(null);
 	let adding = $state(false);
 	let search = $state('');
@@ -27,7 +32,17 @@
 		return properties.find((p) => p.id === propertyId)?.type ?? 'select';
 	}
 
+	/** An Audience has one Condition per Property, so a used Property opens its Condition instead. */
+	const usedAt = $derived(new Map(conditions.map((c, i) => [c.propertyId, i])));
+
 	function add(propertyId: string) {
+		const existing = usedAt.get(propertyId);
+		if (existing !== undefined) {
+			adding = false;
+			search = '';
+			openIdx = existing;
+			return;
+		}
 		const c: Condition =
 			typeOf(propertyId) === 'checkbox'
 				? { propertyId, op: 'checked' }
@@ -51,7 +66,7 @@
 
 	function toggleValue(i: number, value: string) {
 		const c = conditions[i];
-		if (c.op !== 'anyOf') return;
+		if (!hasValues(c)) return;
 		const has = c.values.some((v) => normalizeText(v) === normalizeText(value));
 		replace(i, {
 			...c,
@@ -64,22 +79,48 @@
 
 <div class="conditions">
 	{#each conditions as c, i (i)}
+		{@const description = describeCondition(c, properties)}
 		<Popover bind:open={() => openIdx === i, (v) => (openIdx = v ? i : null)}>
 			{#snippet trigger({ toggle })}
-				<button
-					class="chip"
-					class:empty={c.op === 'anyOf' && c.values.length === 0}
-					onclick={() => {
-						search = '';
-						toggle();
-					}}
-				>
-					{describeCondition(c, properties)}
-				</button>
+				<span class="chip" class:empty={hasValues(c) && c.values.length === 0}>
+					<button
+						class="label"
+						onclick={() => {
+							search = '';
+							toggle();
+						}}
+					>
+						{description}
+					</button>
+					<button
+						class="x"
+						aria-label="Remove {description}"
+						title="Remove"
+						onclick={() => remove(i)}
+					>
+						<X size={12} />
+					</button>
+				</span>
 			{/snippet}
 			{#snippet children()}
-				{#if c.op === 'anyOf'}
+				{#if hasValues(c)}
 					{@const values = conditionChoices(c, store.data)}
+					{@const name = propertyName(c.propertyId, properties)}
+					{#if typeOf(c.propertyId) === 'multiSelect'}
+						<div class="match" role="radiogroup" aria-label="{name} matches">
+							<span>{name}</span>
+							{#each MATCHES as m (m.op)}
+								<button
+									role="radio"
+									aria-checked={c.op === m.op}
+									class:on={c.op === m.op}
+									onclick={() => replace(i, { ...c, op: m.op })}>{m.label}</button
+								>
+							{/each}
+						</div>
+					{:else}
+						<div class="heading">{name} is any of:</div>
+					{/if}
 					<input class="search" placeholder="Search values…" bind:value={search} use:focusOnMount />
 					<div class="options">
 						{#each values.filter((v) => normalizeText(v).includes(normalizeText(search))) as v (v)}
@@ -128,11 +169,25 @@
 		{/snippet}
 		{#snippet children()}
 			<div class="options">
-				<button class="pick" onclick={() => add(NAME_PROPERTY_ID)}><User size={14} /> Name</button>
+				<button
+					class="pick"
+					class:used={usedAt.has(NAME_PROPERTY_ID)}
+					title={usedAt.has(NAME_PROPERTY_ID) ? 'Already a Condition: click to edit it' : ''}
+					onclick={() => add(NAME_PROPERTY_ID)}
+				>
+					<User size={14} /> Name
+					{#if usedAt.has(NAME_PROPERTY_ID)}<span class="in-use">In use</span>{/if}
+				</button>
 				{#each properties as p (p.id)}
-					<button class="pick" onclick={() => add(p.id)}>
+					<button
+						class="pick"
+						class:used={usedAt.has(p.id)}
+						title={usedAt.has(p.id) ? 'Already a Condition: click to edit it' : ''}
+						onclick={() => add(p.id)}
+					>
 						<PropertyIcon name={p.icon} />
 						{p.name}
+						{#if usedAt.has(p.id)}<span class="in-use">In use</span>{/if}
 					</button>
 				{/each}
 			</div>
@@ -148,16 +203,73 @@
 		align-items: center;
 	}
 	.chip {
+		display: inline-flex;
+		align-items: center;
 		border-radius: 999px;
 		background: var(--accent-soft);
 		color: var(--accent-strong);
-		border: 1px solid transparent;
-		padding: 4px 10px;
 		font-size: 13px;
 	}
 	.chip.empty {
 		background: #fff4e5;
 		color: #9a5b00;
+	}
+	.chip button {
+		border: none;
+		background: none;
+		color: inherit;
+		font-size: inherit;
+	}
+	.chip .label {
+		padding: 4px 4px 4px 10px;
+		text-align: left;
+	}
+	.chip .x {
+		display: grid;
+		place-items: center;
+		padding: 3px;
+		margin-right: 4px;
+		border-radius: 999px;
+		opacity: 0.7;
+	}
+	.chip .x:hover {
+		opacity: 1;
+		background: rgb(0 0 0 / 0.08);
+	}
+	.heading {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--muted);
+		padding: 2px 4px 6px;
+	}
+	.match {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+		padding: 0 0 6px;
+	}
+	.match span {
+		font-weight: 600;
+		color: var(--muted);
+		margin: 0 4px;
+	}
+	.match button {
+		font-size: 12px;
+		padding: 3px 8px;
+		border-radius: 999px;
+	}
+	.match button.on {
+		background: var(--accent-soft);
+		border-color: var(--accent);
+		color: var(--accent-strong);
+	}
+	.pick.used {
+		color: var(--muted);
+	}
+	.in-use {
+		margin-left: auto;
+		font-size: 11px;
 	}
 	.add {
 		display: inline-flex;

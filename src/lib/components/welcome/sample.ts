@@ -14,14 +14,14 @@ export interface SampleSchedule {
 	windows: Span[];
 }
 
-import { SCHEDULE_COLOR } from '$lib/domain/palette';
+import { BUSY_COLOR } from '$lib/domain/palette';
 
 const h = (hour: number, minute = 0) => hour * 60 + minute;
 
 export const SCHOOL: SampleSchedule = {
 	name: 'Outside School Hours',
 	audience: 'Everyone',
-	color: SCHEDULE_COLOR,
+	color: BUSY_COLOR,
 	windows: [
 		[h(8), h(8, 30)],
 		[h(14, 30), h(15)]
@@ -31,7 +31,7 @@ export const SCHOOL: SampleSchedule = {
 export const FOURTH: SampleSchedule = {
 	name: '4th Grade Day',
 	audience: 'Grade is 4th',
-	color: SCHEDULE_COLOR,
+	color: BUSY_COLOR,
 	windows: [
 		[h(10), h(10, 30)],
 		[h(11, 30), h(12, 15)],
@@ -42,7 +42,7 @@ export const FOURTH: SampleSchedule = {
 export const FIFTH: SampleSchedule = {
 	name: '5th Grade Day',
 	audience: 'Grade is 5th',
-	color: SCHEDULE_COLOR,
+	color: BUSY_COLOR,
 	windows: [
 		[h(10, 30), h(11)],
 		[h(12), h(12, 30)],

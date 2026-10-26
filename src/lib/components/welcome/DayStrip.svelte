@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { SCHEDULE_COLOR } from '$lib/domain/palette';
+	import { busyFill } from '$lib/domain/palette';
 	import { DAY, type Span } from './sample';
 
 	/**
-	 * One day as the Planner draws it: ruled-out time in green, darker where
-	 * several Schedules overlap, white where everyone is free, and Sessions as
+	 * One day as the Planner draws it: Busy time in red stripes, darker where
+	 * more of the Students are Busy, white where everyone is free, and Sessions as
 	 * dark blocks on top.
 	 */
 	let {
@@ -34,11 +34,8 @@
 		return out;
 	});
 
-	/** One green, a shade darker for each further Schedule overlapping there, as in the Planner. */
-	function fill(colors: string[]) {
-		const strength = Math.min(30 + (colors.length - 1) * 18, 84);
-		return `color-mix(in srgb, ${SCHEDULE_COLOR} ${strength}%, white)`;
-	}
+	/** A shade darker for each further layer Busy there, as in the Planner. */
+	const fill = (colors: string[]) => busyFill(colors.length);
 </script>
 
 <div class="wrap">

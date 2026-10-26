@@ -2,11 +2,9 @@
 	import { union, type Interval } from '$lib/domain/intervals';
 	import { scheduleColor } from '$lib/domain/palette';
 	import { DAYS, GRID_END, GRID_START } from '$lib/domain/time';
-	import type { Schedule } from '$lib/domain/types';
+	import type { Day, Schedule } from '$lib/domain/types';
 
 	let { schedule }: { schedule: Schedule } = $props();
-
-	const color = $derived(scheduleColor(schedule));
 
 	const W = 110;
 	const ROW = 9;
@@ -15,11 +13,11 @@
 	const x = (m: number) => ((m - GRID_START) / (GRID_END - GRID_START)) * W;
 
 	/**
-	 * The Schedule's marked time, as drawn in its editor: the time it takes away,
-	 * or for Protected Time, the time it keeps free.
+	 * The Schedule's marked time, as drawn in its editor: red for Busy, yellow for
+	 * Non-preferred, or for Protected Time, the time it keeps free.
 	 */
 	const marked = $derived(
-		DAYS.map((d) =>
+		DAYS.map((d: Day) =>
 			union(
 				schedule.windows
 					.filter((w) => w.startDay <= d && d <= w.endDay)
@@ -27,6 +25,8 @@
 			)
 		)
 	);
+	const color = $derived(scheduleColor(schedule));
+	const isProtected = $derived(schedule.kind === 'protected');
 </script>
 
 <svg
@@ -34,7 +34,7 @@
 	height={H}
 	viewBox="0 0 {W} {H}"
 	role="img"
-	aria-label="Week preview of when {schedule.name} {schedule.protected
+	aria-label="Week preview of when {schedule.name} {isProtected
 		? 'keeps time free'
 		: 'blocks time'}"
 >
@@ -48,8 +48,8 @@
 				height={ROW}
 				rx="2"
 				fill={color}
-				fill-opacity={schedule.protected ? 0.15 : 0.75}
-				stroke={schedule.protected ? color : 'none'}
+				fill-opacity={isProtected ? 0.15 : 0.75}
+				stroke={isProtected ? color : 'none'}
 				stroke-dasharray="2 1.5"
 			/>
 		{/each}

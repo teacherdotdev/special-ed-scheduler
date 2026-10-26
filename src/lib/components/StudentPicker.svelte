@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Search } from '@lucide/svelte';
-	import { matchesCondition, normalizeText, textValues } from '$lib/domain/audience';
+	import { hasValues, matchesCondition, normalizeText, textValues } from '$lib/domain/audience';
 	import { hasOptions, inOptionOrder } from '$lib/domain/options';
 	import type { Condition } from '$lib/domain/types';
 	import { store } from '$lib/state/store.svelte';
@@ -22,7 +22,7 @@
 			(s) =>
 				normalizeText(s.name).includes(normalizeText(query)) &&
 				// A filter with no values picked yet doesn't narrow anything.
-				filters.every((c) => (c.op === 'anyOf' && c.values.length === 0) || matchesCondition(s, c))
+				filters.every((c) => (hasValues(c) && c.values.length === 0) || matchesCondition(s, c))
 		)
 	);
 

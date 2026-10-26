@@ -1,3 +1,4 @@
+import type { CaseloadSort } from '$lib/domain/sort';
 import type { Condition } from '$lib/domain/types';
 import type { Tool } from '$lib/components/TimeGrid.svelte';
 
@@ -37,6 +38,11 @@ export const plannerUi = new Persisted('service-scheduler:v1:ui:planner', {
 	sessionIds: [] as string[],
 	/** A Provider's id, 'everyone', or '' for Me. */
 	planningFor: ''
+}).value;
+
+/** The column the Caseload is sorted by, if any. It only changes the view, never the data. */
+export const caseloadUi = new Persisted('service-scheduler:v1:ui:caseload', {
+	sort: null as CaseloadSort | null
 }).value;
 
 export const editorUi = new Persisted('service-scheduler:v1:ui:editor', {

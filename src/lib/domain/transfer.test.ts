@@ -25,7 +25,7 @@ function source(): AppData {
 				id: 'school',
 				name: 'School Hours',
 				color: '#111',
-				protected: false,
+				kind: 'busy',
 				audience: { kind: 'everyone', conditions: [] },
 				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855 }]
 			},
@@ -33,7 +33,7 @@ function source(): AppData {
 				id: 'recess',
 				name: '4th Grade Recess',
 				color: '#222',
-				protected: false,
+				kind: 'busy',
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }]
@@ -265,16 +265,20 @@ describe('older Schedule modes', () => {
 			[0, 4, 855, GRID_END]
 		]);
 		expect(recess.windows).toEqual(source().schedules[1].windows);
-		expect(file.schedules!.every((s) => s.protected === false && !('mode' in s))).toBe(true);
+		expect(file.schedules!.every((s) => s.kind === 'busy' && !('mode' in s))).toBe(true);
 	});
 
-	it('carries Protected Time through an Export', () => {
-		const data = source();
-		data.schedules[1].protected = true;
-		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
-		const target = source();
-		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
-		expect(target.schedules.at(-1)!.protected).toBe(true);
+	it('carries each Schedule’s kind through an Export', () => {
+		for (const kind of ['nonPreferred', 'protected'] as const) {
+			const data = source();
+			data.schedules[1].kind = kind;
+			const file = roundTrip(
+				buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] })
+			);
+			const target = source();
+			applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
+			expect(target.schedules.at(-1)!.kind).toBe(kind);
+		}
 	});
 });
 
@@ -371,5 +375,30 @@ describe('Provider weeks', () => {
 		expect(target.providers).toEqual([]);
 		expect(target.sessions).toEqual([]);
 		expect(target.students).toHaveLength(1);
+	});
+});
+
+describe('has all of Conditions', () => {
+	it('travel with Exports and keep matching after import', () => {
+		const data = source();
+		data.properties.push({
+			id: 'svc',
+			name: 'Services',
+			type: 'multiSelect',
+			options: ['Speech', 'OT'],
+			icon: 'tag',
+			showInSessions: false
+		});
+		data.schedules[1].audience = {
+			kind: 'conditions',
+			conditions: [{ propertyId: 'svc', op: 'allOf', values: ['Speech', 'OT'] }]
+		};
+		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
+		const target = teammate();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, ids('n'));
+		const svc = target.properties.find((p) => p.name === 'Services')!;
+		expect(target.schedules[0].audience.conditions).toEqual([
+			{ propertyId: svc.id, op: 'allOf', values: ['Speech', 'OT'] }
+		]);
 	});
 });

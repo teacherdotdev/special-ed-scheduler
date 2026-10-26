@@ -13,7 +13,7 @@
 		fromTimeInput,
 		toTimeInput
 	} from '$lib/domain/time';
-	import type { Day, Session } from '$lib/domain/types';
+	import type { Day, Session, Tier } from '$lib/domain/types';
 	import { store } from '$lib/state/store.svelte';
 	import ProviderPicker from './ProviderPicker.svelte';
 
@@ -23,14 +23,14 @@
 	const names = $derived(
 		session.studentIds.map((id) => students.find((s) => s.id === id)?.name).filter(Boolean)
 	);
-	/** One line per Student and blocker, listing the days it clashes. */
+	/** One line per Student and blocker, listing the days it clashes, Busy ones first. */
 	const conflicts = $derived.by(() => {
-		const grouped = new Map<string, { name: string; label: string; days: Day[] }>();
+		const grouped = new Map<string, { name: string; label: string; level: Tier; days: Day[] }>();
 		for (const c of sessionConflicts(session, store.data)) {
 			const name = students.find((s) => s.id === c.studentId)?.name ?? '';
 			for (const b of c.blockers) {
 				const key = `${c.studentId}|${b.id}`;
-				const entry = grouped.get(key) ?? { name, label: b.label, days: [] };
+				const entry = grouped.get(key) ?? { name, label: b.label, level: b.level, days: [] };
 				entry.days.push(c.day);
 				grouped.set(key, entry);
 			}
@@ -41,13 +41,17 @@
 			const entry = grouped.get(key) ?? {
 				name,
 				label: c.other.title || otherNames(c.other.studentIds) || 'Another Session',
+				level: 'busy' as const,
 				days: []
 			};
 			entry.days.push(c.day);
 			grouped.set(key, entry);
 		}
-		return [...grouped.entries()];
+		return [...grouped.entries()].sort(
+			([, a], [, b]) => Number(a.level !== 'busy') - Number(b.level !== 'busy')
+		);
 	});
+	const onlyNonPreferred = $derived(conflicts.every(([, c]) => c.level === 'nonPreferred'));
 	function otherNames(ids: string[]) {
 		return ids
 			.map((id) => students.find((s) => s.id === id)?.name)
@@ -196,11 +200,12 @@
 	</section>
 
 	{#if conflicts.length}
-		<section class="conflicts">
+		<section class="conflicts" class:non-preferred={onlyNonPreferred}>
 			<h3><TriangleAlert size={13} /> Conflicts</h3>
 			<ul>
 				{#each conflicts as [key, c] (key)}
-					<li>
+					<li class:non-preferred={c.level === 'nonPreferred'}>
+						{#if c.level === 'nonPreferred'}Non-preferred for{/if}
 						<strong>{c.name}</strong>: {c.label}
 						<span class="muted">({c.days.map((d) => DAY_SHORT[d]).join(', ')})</span>
 					</li>
@@ -298,6 +303,10 @@
 	}
 	.conflicts h3 {
 		color: #c62a2f;
+	}
+	.conflicts.non-preferred h3,
+	.conflicts li.non-preferred::marker {
+		color: #9a5b00;
 	}
 	.conflicts ul {
 		margin: 0;
