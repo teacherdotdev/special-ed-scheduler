@@ -2,7 +2,13 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
-	import { audienceMembers, hasNoAudience } from '$lib/domain/audience';
+	import {
+		audienceMembers,
+		duplicateProperties,
+		hasNoAudience,
+		mergeConditions,
+		propertyName
+	} from '$lib/domain/audience';
 	import { scheduleColor } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
 	import type { Day, Window } from '$lib/domain/types';
@@ -178,6 +184,32 @@
 							<TriangleAlert size={14} /> No Audience: add a Condition so this Schedule applies to someone.
 						</p>
 					{/if}
+					{#each duplicateProperties(schedule.audience) as propertyId (propertyId)}
+						{@const name = propertyName(propertyId, store.data.properties)}
+						{@const count = schedule.audience.conditions.filter(
+							(c) => c.propertyId === propertyId
+						).length}
+						<p class="warn">
+							<TriangleAlert size={14} />
+							<span>
+								{count}
+								{name} Conditions must all match, so this probably matches fewer Students than you meant.
+								<button
+									class="merge"
+									onclick={() =>
+										store.updateSchedule(
+											schedule.id,
+											(s) =>
+												(s.audience.conditions = mergeConditions(
+													s.audience.conditions,
+													propertyId,
+													store.data.properties
+												))
+										)}>Merge into one</button
+								>
+							</span>
+						</p>
+					{/each}
 				{/if}
 			</section>
 
@@ -340,6 +372,15 @@
 		color: #9a5b00;
 		font-size: 12px;
 		margin: 8px 0 0;
+	}
+	.warn :global(svg) {
+		flex: none;
+	}
+	.merge {
+		display: block;
+		margin-top: 4px;
+		font-size: 12px;
+		padding: 3px 8px;
 	}
 	.members ul {
 		margin: 0;
