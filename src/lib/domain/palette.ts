@@ -44,8 +44,11 @@ export function busyFill(count = 1): string {
 	return stripes(BUSY_COLOR, 45, strong, Math.round(strong * 0.55));
 }
 
-/** Amber stripes for Non-preferred time, always the one shade. */
-export const nonPreferredFill = (): string => stripes(NON_PREFERRED_COLOR, 135, 44, 20);
+/** Amber stripes for Non-preferred time, a shade darker for each further Student. */
+export function nonPreferredFill(count = 1): string {
+	const strong = Math.min(44 + (count - 1) * 16, 88);
+	return stripes(NON_PREFERRED_COLOR, 135, strong, Math.round(strong * 0.45));
+}
 
 export const tierFill = (tier: Tier) => (tier === 'busy' ? busyFill() : nonPreferredFill());
 

@@ -707,9 +707,9 @@
 		closeMenu();
 	}
 
-	/** Red for Busy, darker the more Students are; amber where they're only Non-preferred. */
+	/** Red for Busy and amber where they're only Non-preferred, each darker the more Students are. */
 	const shade = (seg: BackgroundSegment) =>
-		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill();
+		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
