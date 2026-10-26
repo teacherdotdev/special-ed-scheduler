@@ -10,7 +10,7 @@
 		color: string;
 		title?: string;
 		subtitle?: string;
-		/** A Session's worst Conflict, outlined red for Busy or amber for Non-preferred. */
+		/** A Session's worst Conflict, outlined red for Busy or yellow for Non-preferred. */
 		conflict?: Tier;
 		/** The kind of time a Window marks, drawn in its stripes. */
 		tier?: Tier;
@@ -707,7 +707,7 @@
 		closeMenu();
 	}
 
-	/** Red for Busy and amber where they're only Non-preferred, each darker the more Students are. */
+	/** Red for Busy and yellow where they're only Non-preferred, each darker the more Students are. */
 	const shade = (seg: BackgroundSegment) =>
 		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 
@@ -775,7 +775,7 @@
 
 <div
 	class="grid tool-{tool}"
-	style:--non-preferred={NON_PREFERRED_COLOR}
+	style:--non-preferred="color-mix(in srgb, {NON_PREFERRED_COLOR} 75%, black)"
 	class:sessions
 	bind:this={root}
 	class:dragging={dragCursor}

@@ -22,15 +22,15 @@ export const PALETTE = [
 /** Busy time is drawn in red stripes at 45°, a shade darker for each further Busy Student. */
 export const BUSY_COLOR = '#d34247';
 
-/** Non-preferred time is drawn in amber stripes at 135°, so it reads apart from Busy even in grey. */
-export const NON_PREFERRED_COLOR = '#e2a336';
+/** Non-preferred time is drawn in solid yellow, so it reads apart from Busy's stripes even in grey. */
+export const NON_PREFERRED_COLOR = '#f0c000';
 
 /** Protected Time is drawn in this blue, dashed, wherever it appears. */
 export const PROTECTED_COLOR = '#0090ff';
 
 export const tierColor = (tier: Tier) => (tier === 'busy' ? BUSY_COLOR : NON_PREFERRED_COLOR);
 
-/** A Schedule's own color, for its card and swatch: red, amber, or blue for Protected Time. */
+/** A Schedule's own color, for its card and swatch: red, yellow, or blue for Protected Time. */
 export const scheduleColor = (s: { kind: ScheduleKind }) =>
 	s.kind === 'protected' ? PROTECTED_COLOR : tierColor(s.kind);
 
@@ -44,10 +44,10 @@ export function busyFill(count = 1): string {
 	return stripes(BUSY_COLOR, 45, strong, Math.round(strong * 0.55));
 }
 
-/** Amber stripes for Non-preferred time, a shade darker for each further Student. */
+/** Solid yellow for Non-preferred time, a shade darker for each further Student. */
 export function nonPreferredFill(count = 1): string {
-	const strong = Math.min(44 + (count - 1) * 16, 88);
-	return stripes(NON_PREFERRED_COLOR, 135, strong, Math.round(strong * 0.45));
+	const strength = Math.min(28 + (count - 1) * 18, 82);
+	return `color-mix(in srgb, ${NON_PREFERRED_COLOR} ${strength}%, white)`;
 }
 
 export const tierFill = (tier: Tier) => (tier === 'busy' ? busyFill() : nonPreferredFill());
