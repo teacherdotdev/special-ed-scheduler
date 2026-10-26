@@ -3,6 +3,9 @@
 	import { focusOnMount } from '$lib/components/focus';
 	import { tick } from 'svelte';
 	import {
+		ArrowDown,
+		ArrowUp,
+		ArrowUpDown,
 		CalendarDays,
 		CheckSquare,
 		ChevronDown,
@@ -25,7 +28,8 @@
 	import { clone } from '$lib/domain/clone';
 	import { sessionsFor } from '$lib/domain/freeTime';
 	import { deleteOption } from '$lib/domain/options';
-	import type { Property, Student } from '$lib/domain/types';
+	import { sortStudents } from '$lib/domain/sort';
+	import { NAME_PROPERTY_ID, type Property, type Student } from '$lib/domain/types';
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
@@ -34,9 +38,20 @@
 	import SelectCell from '$lib/components/SelectCell.svelte';
 	import UndoButtons from '$lib/components/UndoButtons.svelte';
 	import { importer } from '$lib/state/importer.svelte';
+	import { caseloadUi } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
 
 	const data = $derived(store.data);
+
+	const students = $derived(sortStudents(data.students, data.properties, caseloadUi.sort));
+
+	/** Each click on a column's sort button goes A→Z, then Z→A, then back to the order Students were added in. */
+	function cycleSort(by: string) {
+		const sort = caseloadUi.sort;
+		if (sort?.by !== by) caseloadUi.sort = { by, dir: 'asc' };
+		else if (sort.dir === 'asc') caseloadUi.sort = { by, dir: 'desc' };
+		else caseloadUi.sort = null;
+	}
 
 	/** A new row being typed; it becomes a Student once it has a unique Name. */
 	let draft = $state<{ name: string; error: string } | null>(null);
@@ -192,81 +207,108 @@
 		</div>
 	</div>
 
+	{#snippet sortButton(by: string, name: string)}
+		{@const dir = caseloadUi.sort?.by === by ? caseloadUi.sort.dir : null}
+		<button
+			class="sort"
+			class:on={dir}
+			aria-label={dir === 'asc'
+				? `Sorted by ${name}, A to Z. Sort Z to A`
+				: dir === 'desc'
+					? `Sorted by ${name}, Z to A. Stop sorting`
+					: `Sort by ${name}`}
+			title={dir === 'asc' ? 'Sort Z to A' : dir === 'desc' ? 'Stop sorting' : `Sort by ${name}`}
+			onclick={() => cycleSort(by)}
+		>
+			{#if dir === 'asc'}<ArrowUp size={14} />{:else if dir === 'desc'}<ArrowDown
+					size={14}
+				/>{:else}<ArrowUpDown size={14} />{/if}
+		</button>
+	{/snippet}
+
 	<div class="table-wrap">
 		<!-- Keys come from each cell's own control; the table only moves focus between them. -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<table onkeydown={onGridKeydown}>
 			<thead>
 				<tr>
-					<th class="name-col"><span class="th-label">Name</span></th>
+					<th class="name-col">
+						<div class="th-row">
+							<span class="th-label">Name</span>
+							{@render sortButton(NAME_PROPERTY_ID, 'Name')}
+						</div>
+					</th>
 					{#each data.properties as p (p.id)}
 						<th>
-							<Popover
-								block
-								bind:open={() => openHeader === p.id, (v) => (openHeader = v ? p.id : null)}
-							>
-								{#snippet trigger({ toggle })}
-									<button class="header-btn" onclick={toggle}>
-										<PropertyIcon name={p.icon} size={13} />
-										{p.name}
-										{#if p.showInSessions}<span class="shown" title="Shown in Sessions"
-												><CalendarDays size={12} /></span
-											>{/if}
-									</button>
-								{/snippet}
-								{#snippet children({ close })}
-									<label class="field">
-										Property name
-										<input
-											use:focusOnMount
-											value={p.name}
-											onchange={(e) => store.renameProperty(p.id, e.currentTarget.value)}
-											onkeydown={(e) => e.key === 'Enter' && close()}
-										/>
-									</label>
-									<div class="icon-label muted">Icon</div>
-									<div class="icon-grid">
-										{#each ICON_NAMES as icon (icon)}
-											<button
-												class="icon-choice"
-												class:active={p.icon === icon}
-												aria-label="Icon {icon}"
-												title={icon}
-												onclick={() => store.setPropertyIcon(p.id, icon)}
-											>
-												<PropertyIcon name={icon} size={15} />
-											</button>
-										{/each}
-									</div>
-									<div class="muted type-note">
-										{p.type === 'checkbox'
-											? 'Checkbox'
-											: p.type === 'freeText'
-												? 'Text'
-												: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
-									</div>
-									<label
-										class="show-toggle"
-										title="Show each Student’s {p.name} beside their Name in the Planner, Printout and Calendar File"
-									>
-										<input
-											type="checkbox"
-											checked={p.showInSessions}
-											onchange={(e) => store.setShowInSessions(p.id, e.currentTarget.checked)}
-										/>
-										<CalendarDays size={14} /> Show in Sessions
-									</label>
-									<button
-										class="menu-danger"
-										onclick={() => {
-											close();
-											deletingProperty = p;
-										}}
-									>
-										<Trash2 size={14} /> Delete Property
-									</button>
-								{/snippet}
-							</Popover>
+							<div class="th-row">
+								<Popover
+									block
+									bind:open={() => openHeader === p.id, (v) => (openHeader = v ? p.id : null)}
+								>
+									{#snippet trigger({ toggle })}
+										<button class="header-btn" onclick={toggle}>
+											<PropertyIcon name={p.icon} size={13} />
+											{p.name}
+											{#if p.showInSessions}<span class="shown" title="Shown in Sessions"
+													><CalendarDays size={12} /></span
+												>{/if}
+										</button>
+									{/snippet}
+									{#snippet children({ close })}
+										<label class="field">
+											Property name
+											<input
+												use:focusOnMount
+												value={p.name}
+												onchange={(e) => store.renameProperty(p.id, e.currentTarget.value)}
+												onkeydown={(e) => e.key === 'Enter' && close()}
+											/>
+										</label>
+										<div class="icon-label muted">Icon</div>
+										<div class="icon-grid">
+											{#each ICON_NAMES as icon (icon)}
+												<button
+													class="icon-choice"
+													class:active={p.icon === icon}
+													aria-label="Icon {icon}"
+													title={icon}
+													onclick={() => store.setPropertyIcon(p.id, icon)}
+												>
+													<PropertyIcon name={icon} size={15} />
+												</button>
+											{/each}
+										</div>
+										<div class="muted type-note">
+											{p.type === 'checkbox'
+												? 'Checkbox'
+												: p.type === 'freeText'
+													? 'Text'
+													: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
+										</div>
+										<label
+											class="show-toggle"
+											title="Show each Student’s {p.name} beside their Name in the Planner, Printout and Calendar File"
+										>
+											<input
+												type="checkbox"
+												checked={p.showInSessions}
+												onchange={(e) => store.setShowInSessions(p.id, e.currentTarget.checked)}
+											/>
+											<CalendarDays size={14} /> Show in Sessions
+										</label>
+										<button
+											class="menu-danger"
+											onclick={() => {
+												close();
+												deletingProperty = p;
+											}}
+										>
+											<Trash2 size={14} /> Delete Property
+										</button>
+									{/snippet}
+								</Popover>
+								{@render sortButton(p.id, p.name)}
+							</div>
 						</th>
 					{/each}
 					<th class="add-col">
@@ -295,7 +337,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.students as s (s.id)}
+				{#each students as s (s.id)}
 					<tr data-student={s.id}>
 						<td class="name-col">
 							<input
@@ -534,7 +576,42 @@
 		background: #fcfcfd;
 	}
 	.th-label {
+		flex: 1;
 		padding: 0 10px;
+	}
+	.th-row {
+		display: flex;
+		align-items: center;
+	}
+	.th-row > :global(.popover-anchor) {
+		flex: 1;
+		min-width: 0;
+	}
+	/* Always takes its space, so headers don't shift; shown on hover unless it's the sorted column. */
+	.sort {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		margin-right: 4px;
+		padding: 0;
+		border: none;
+		border-radius: 5px;
+		background: none;
+		color: var(--muted);
+		opacity: 0;
+	}
+	th:hover .sort,
+	.sort:focus-visible,
+	.sort.on {
+		opacity: 1;
+	}
+	.sort.on {
+		color: var(--accent);
+	}
+	.sort:hover {
+		background: var(--surface-2);
 	}
 	.name-col {
 		min-width: 200px;
