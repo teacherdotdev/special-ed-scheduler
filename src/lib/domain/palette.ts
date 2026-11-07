@@ -1,4 +1,4 @@
-import type { ScheduleKind, Tier } from './types';
+import type { Tier } from './types';
 
 /**
  * Provider colors, each a solid Session fill that white or dark text reads on
@@ -25,14 +25,7 @@ export const BUSY_COLOR = '#d34247';
 /** Non-preferred time is drawn in solid yellow, so it reads apart from Busy's stripes even in grey. */
 export const NON_PREFERRED_COLOR = '#f0c000';
 
-/** Protected Time is drawn in this blue, dashed, wherever it appears. */
-export const PROTECTED_COLOR = '#0090ff';
-
 export const tierColor = (tier: Tier) => (tier === 'busy' ? BUSY_COLOR : NON_PREFERRED_COLOR);
-
-/** A Schedule's own color, for its card and swatch: red, yellow, or blue for Protected Time. */
-export const scheduleColor = (s: { kind: ScheduleKind }) =>
-	s.kind === 'protected' ? PROTECTED_COLOR : tierColor(s.kind);
 
 function stripes(color: string, angle: number, strong: number, weak: number) {
 	return `repeating-linear-gradient(${angle}deg, color-mix(in srgb, ${color} ${strong}%, white) 0 6px, color-mix(in srgb, ${color} ${weak}%, white) 6px 12px)`;
@@ -51,6 +44,13 @@ export function nonPreferredFill(count = 1): string {
 }
 
 export const tierFill = (tier: Tier) => (tier === 'busy' ? busyFill() : nonPreferredFill());
+
+/** The colors a Schedule's Windows use, most-used first, for its swatch. */
+export function windowColors(windows: { color: string }[]): string[] {
+	const counts = new Map<string, number>();
+	for (const w of windows) counts.set(w.color, (counts.get(w.color) ?? 0) + 1);
+	return [...counts].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
 
 export const DARK_TEXT = '#1f2328';
 

@@ -34,13 +34,21 @@ export function newProvider(id: string, name: string, existing: Provider[]): Pro
 		color: nextColor(existing.map((p) => p.color)),
 		icon:
 			PROVIDER_ICONS.find((i) => !usedIcons.includes(i)) ??
-			PROVIDER_ICONS[existing.length % PROVIDER_ICONS.length]
+			PROVIDER_ICONS[existing.length % PROVIDER_ICONS.length],
+		minutesPeriod: null,
+		requiredMinutes: {},
+		markedScheduled: []
 	};
 }
 
 export function findProviderByName(providers: Provider[], name: string): Provider | undefined {
 	const key = normalizeText(name);
 	return providers.find((p) => normalizeText(p.name) === key);
+}
+
+/** Me first, then the others in the order they were added. */
+export function meFirst(providers: Provider[], meId: string | null): Provider[] {
+	return [...providers].sort((a, b) => Number(b.id === meId) - Number(a.id === meId));
 }
 
 /** The name as shown, with "(you)" after Me. */

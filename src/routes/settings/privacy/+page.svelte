@@ -1,7 +1,7 @@
 <section class="card">
 	<h2>What we collect</h2>
 	<p>
-		Nothing. Service Scheduler has no accounts, no analytics and no tracking, and it doesn’t send
+		Nothing. Pullout Planner has no accounts, no analytics and no tracking, and it doesn’t send
 		anything you enter to us or to anyone else.
 	</p>
 </section>

@@ -4,9 +4,9 @@
 		<h2>From the EdTech-a-thon</h2>
 	</div>
 	<p>
-		Service Scheduler helps SLPs and other service providers find time that works for every Student
-		on their caseload. Layer each Student’s Schedules, see the free time they share, and book
-		Sessions into it.
+		Pullout Planner helps SLPs and other service providers find time that works for every Student on
+		their caseload. Layer each Student’s Schedules, see the free time they share, and book Sessions
+		into it.
 	</p>
 	<p>
 		It’s a project from the

@@ -1,39 +1,82 @@
 import { describe, expect, it } from 'vitest';
 import {
+	blockersFor,
 	commonFreeTime,
 	conflictLevel,
 	freeTime,
 	plannerLayers,
 	resolveStudent,
-	sessionConflicts,
-	stackDays
+	sessionConflicts
 } from './freeTime';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Schedule, Session, Student } from './types';
+import type { AppData, Audience, Day, Schedule, Session, Student, Tier, Window } from './types';
 
 const timmy: Student = { id: 't', name: 'Timmy', values: { g: '4th' } };
 const stacy: Student = { id: 's', name: 'Stacy', values: { g: '5th' } };
 
+const win = (
+	id: string,
+	[startDay, endDay]: [Day, Day],
+	start: number,
+	end: number,
+	extra: Partial<Pick<Window, 'tier' | 'color' | 'label'>> = {}
+): Window => ({
+	id,
+	startDay,
+	endDay,
+	start,
+	end,
+	tier: 'busy',
+	color: '#000',
+	label: '',
+	...extra
+});
+
 const schoolHours: Schedule = {
 	id: 'school',
 	name: 'School Hours',
-	color: '#000',
-	kind: 'busy',
 	audience: { kind: 'everyone', conditions: [] },
-	windows: [
-		{ id: 'w1', startDay: 0, endDay: 4, start: GRID_START, end: 540 },
-		{ id: 'w1b', startDay: 0, endDay: 4, start: 855, end: GRID_END }
-	]
+	windows: [win('w1', [0, 4], GRID_START, 540), win('w1b', [0, 4], 855, GRID_END)]
+};
+
+const fourth = {
+	kind: 'conditions' as const,
+	conditions: [{ propertyId: 'g', op: 'anyOf' as const, values: ['4th'] }]
 };
 
 const recess4: Schedule = {
 	id: 'recess4',
 	name: '4th Grade Recess',
-	color: '#000',
-	kind: 'busy',
-	audience: { kind: 'conditions', conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }] },
-	windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645 }]
+	audience: fourth,
+	windows: [win('w2', [0, 4], 600, 645)]
 };
+
+const schedule = (
+	id: string,
+	name: string,
+	windows: Window[],
+	audience: Audience = fourth
+): Schedule => ({
+	id,
+	name,
+	audience,
+	windows
+});
+
+const everyone = { kind: 'everyone' as const, conditions: [] };
+
+const session = (patch: Partial<Session>): Session => ({
+	id: 'x',
+	startDay: 0,
+	endDay: 0,
+	start: 600,
+	end: 630,
+	title: '',
+	notes: '',
+	studentIds: ['t'],
+	providerIds: [],
+	...patch
+});
 
 const data = (schedules: Schedule[], sessions: Session[] = []): AppData => ({
 	properties: [],
@@ -44,12 +87,14 @@ const data = (schedules: Schedule[], sessions: Session[] = []): AppData => ({
 	meId: null
 });
 
+const np: { tier: Tier } = { tier: 'nonPreferred' };
+
 describe('freeTime', () => {
 	it('is the whole grid with no Schedules', () => {
 		expect(freeTime(timmy, data([]), 0)).toEqual([[GRID_START, GRID_END]]);
 	});
 
-	it('is outside every Schedule that applies to the Student', () => {
+	it('is outside every Window of every Schedule that applies to the Student', () => {
 		expect(freeTime(timmy, data([schoolHours]), 0)).toEqual([[540, 855]]);
 		expect(freeTime(timmy, data([schoolHours, recess4]), 0)).toEqual([
 			[540, 600],
@@ -58,63 +103,21 @@ describe('freeTime', () => {
 		expect(freeTime(stacy, data([schoolHours, recess4]), 0)).toEqual([[540, 855]]);
 	});
 
-	it('adds back Protected Time over every Schedule', () => {
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			name: 'Speech block',
-			kind: 'protected',
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 500, end: 620 }]
-		};
-		expect(freeTime(timmy, data([schoolHours, recess4, speech]), 0)).toEqual([
-			[500, 620],
-			[645, 855]
+	it('leaves out Busy and Non-preferred Windows of the same Schedule', () => {
+		const specials = schedule('specials', 'Specials', [
+			win('pe', [0, 0], 600, 645, { label: 'PE' }),
+			win('lib', [0, 0], 700, 745, { ...np, label: 'Library' })
 		]);
-		expect(freeTime(timmy, data([schoolHours, recess4, speech]), 1)).toEqual([
+		expect(freeTime(timmy, data([schoolHours, specials]), 0)).toEqual([
 			[540, 600],
-			[645, 855]
-		]);
-		// Only for the Students it applies to.
-		expect(freeTime(stacy, data([schoolHours, speech]), 0)).toEqual([[540, 855]]);
-	});
-
-	it('never frees time taken by Sessions', () => {
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
-		};
-		const session: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 0,
-			start: 600,
-			end: 620,
-			title: '',
-			notes: '',
-			studentIds: ['t'],
-			providerIds: []
-		};
-		expect(freeTime(timmy, data([schoolHours, recess4, speech], [session]), 0)).toEqual([
-			[540, 600],
-			[620, 855]
+			[645, 700],
+			[745, 855]
 		]);
 	});
 
 	it('removes the Student’s Sessions', () => {
-		const session: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 0,
-			start: 700,
-			end: 730,
-			title: '',
-			notes: '',
-			studentIds: ['s'],
-			providerIds: []
-		};
-		expect(freeTime(stacy, data([schoolHours], [session]), 0)).toEqual([
+		const s = session({ start: 700, end: 730, studentIds: ['s'] });
+		expect(freeTime(stacy, data([schoolHours], [s]), 0)).toEqual([
 			[540, 700],
 			[730, 855]
 		]);
@@ -129,32 +132,8 @@ describe('commonFreeTime', () => {
 		]);
 	});
 
-	it('doesn’t free one Student’s time with another’s Protected Time', () => {
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			audience: {
-				kind: 'conditions',
-				conditions: [{ propertyId: 'g', op: 'anyOf', values: ['5th'] }]
-			},
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630 }]
-		};
-		// Stacy's Protected Time says nothing about Timmy, who is at Recess at 10:00.
-		expect(commonFreeTime([timmy, stacy], data([schoolHours, recess4, speech]), 0)).toEqual([
-			[540, 600],
-			[645, 855]
-		]);
-	});
-
 	it('leaves out Non-preferred time', () => {
-		const reading: Schedule = {
-			...recess4,
-			id: 'reading',
-			audience: { kind: 'everyone', conditions: [] },
-			kind: 'nonPreferred',
-			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 700, end: 760 }]
-		};
+		const reading = schedule('reading', 'Reading', [win('r', [0, 0], 700, 760, np)], everyone);
 		expect(commonFreeTime([timmy, stacy], data([schoolHours, reading]), 0)).toEqual([
 			[540, 700],
 			[760, 855]
@@ -163,12 +142,7 @@ describe('commonFreeTime', () => {
 });
 
 describe('resolveStudent', () => {
-	const reading: Schedule = {
-		...recess4,
-		id: 'reading',
-		kind: 'nonPreferred',
-		windows: [{ id: 'r', startDay: 0, endDay: 0, start: 580, end: 700 }]
-	};
+	const reading = schedule('reading', 'Reading', [win('r', [0, 0], 580, 700, np)]);
 
 	it('puts Busy over Non-preferred', () => {
 		expect(resolveStudent(timmy, [recess4, reading], 0)).toEqual({
@@ -180,40 +154,26 @@ describe('resolveStudent', () => {
 		});
 	});
 
-	it('puts Protected Time over both', () => {
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 590, end: 660 }]
-		};
-		expect(resolveStudent(timmy, [recess4, reading, speech], 0)).toEqual({
-			busy: [],
-			nonPreferred: [
-				[580, 590],
-				[660, 700]
-			]
+	it('puts Busy over Non-preferred within one Schedule', () => {
+		const specials = schedule('specials', 'Specials', [
+			win('pe', [0, 0], 600, 645),
+			win('lib', [0, 0], 630, 700, np)
+		]);
+		expect(resolveStudent(timmy, [specials], 0)).toEqual({
+			busy: [[600, 645]],
+			nonPreferred: [[645, 700]]
 		});
 	});
 
-	it('counts overlapping Busy Schedules once', () => {
-		const lunch: Schedule = {
-			...recess4,
-			id: 'lunch',
-			windows: [{ id: 'l', startDay: 0, endDay: 0, start: 630, end: 660 }]
-		};
+	it('counts overlapping Busy Windows once', () => {
+		const lunch = schedule('lunch', 'Lunch', [win('l', [0, 0], 630, 660)]);
 		expect(resolveStudent(timmy, [recess4, lunch], 0).busy).toEqual([[600, 660]]);
 	});
 });
 
 describe('plannerLayers', () => {
-	it('counts each Student once however many Schedules overlap', () => {
-		const lunch: Schedule = {
-			...recess4,
-			id: 'lunch',
-			audience: { kind: 'everyone', conditions: [] },
-			windows: [{ id: 'l', startDay: 0, endDay: 4, start: 630, end: 660 }]
-		};
+	it('counts each Student once however many Windows overlap', () => {
+		const lunch = schedule('lunch', 'Lunch', [win('l', [0, 4], 630, 660)], everyone);
 		expect(plannerLayers([timmy], [schoolHours, recess4, lunch], 0)).toEqual([
 			{ start: GRID_START, end: 540, busy: 1, nonPreferred: 0 },
 			{ start: 600, end: 660, busy: 1, nonPreferred: 0 },
@@ -222,13 +182,7 @@ describe('plannerLayers', () => {
 	});
 
 	it('counts how many selected Students are Busy or Non-preferred', () => {
-		const reading: Schedule = {
-			...recess4,
-			id: 'reading',
-			audience: { kind: 'everyone', conditions: [] },
-			kind: 'nonPreferred',
-			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 620, end: 700 }]
-		};
+		const reading = schedule('reading', 'Reading', [win('r', [0, 0], 620, 700, np)], everyone);
 		expect(plannerLayers([timmy, stacy], [recess4, reading], 0)).toEqual([
 			{ start: 600, end: 620, busy: 1, nonPreferred: 0 },
 			{ start: 620, end: 645, busy: 1, nonPreferred: 1 },
@@ -239,41 +193,26 @@ describe('plannerLayers', () => {
 	it('ignores Schedules that apply to none of the selected Students', () => {
 		expect(plannerLayers([stacy], [recess4], 0)).toEqual([]);
 	});
+});
 
-	it('frees time only for the Students with the Protected Time', () => {
-		const ava: Student = { id: 'a', name: 'Ava', values: { g: '4th', sp: true } };
-		const ben: Student = { id: 'b', name: 'Ben', values: { g: '4th' } };
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			audience: { kind: 'conditions', conditions: [{ propertyId: 'sp', op: 'checked' }] },
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 630 }]
-		};
-		expect(plannerLayers([ava], [recess4, speech], 0)).toEqual([
-			{ start: 630, end: 645, busy: 1, nonPreferred: 0 }
+describe('blockersFor', () => {
+	it('names a labelled Window with its Schedule, and an unlabelled one by its Schedule', () => {
+		const specials = schedule('specials', 'Specials', [
+			win('art', [0, 0], 600, 645, { label: 'Art' }),
+			win('lib', [0, 0], 600, 645, { ...np, label: 'Library' })
 		]);
-		expect(plannerLayers([ava, ben], [recess4, speech], 0)).toEqual([
-			{ start: 600, end: 630, busy: 1, nonPreferred: 0 },
-			{ start: 630, end: 645, busy: 2, nonPreferred: 0 }
+		expect(blockersFor(timmy, data([recess4, specials]), 0, [600, 630])).toEqual([
+			{ label: '4th Grade Recess', kind: 'schedule', id: 'recess4', level: 'busy' },
+			{ label: 'Art (Specials)', kind: 'schedule', id: 'specials', level: 'busy' },
+			{ label: 'Library (Specials)', kind: 'schedule', id: 'specials', level: 'nonPreferred' }
 		]);
 	});
 });
 
 describe('sessionConflicts', () => {
 	it('flags Students whose Free Time the Session leaves', () => {
-		const session: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 1,
-			start: 630,
-			end: 660,
-			title: '',
-			notes: '',
-			studentIds: ['t', 's'],
-			providerIds: []
-		};
-		const conflicts = sessionConflicts(session, data([schoolHours, recess4], [session]));
+		const s = session({ endDay: 1, start: 630, end: 660, studentIds: ['t', 's'] });
+		const conflicts = sessionConflicts(s, data([schoolHours, recess4], [s]));
 		expect(conflicts.map((c) => [c.studentId, c.day, c.blockers.map((b) => b.label)])).toEqual([
 			['t', 0, ['4th Grade Recess']],
 			['t', 1, ['4th Grade Recess']]
@@ -281,138 +220,32 @@ describe('sessionConflicts', () => {
 	});
 
 	it('is Non-preferred when only Non-preferred time is covered', () => {
-		const reading: Schedule = {
-			...recess4,
-			id: 'reading',
-			name: 'Reading',
-			kind: 'nonPreferred',
-			windows: [{ id: 'r', startDay: 0, endDay: 0, start: 700, end: 760 }]
-		};
-		const session: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 0,
-			start: 700,
-			end: 730,
-			title: '',
-			notes: '',
-			studentIds: ['t'],
-			providerIds: []
-		};
-		const all = data([schoolHours, recess4, reading], [session]);
-		expect(sessionConflicts(session, all)).toEqual([
+		const reading = schedule('reading', 'Reading', [win('r', [0, 0], 700, 760, np)]);
+		const s = session({ start: 700, end: 730 });
+		const all = data([schoolHours, recess4, reading], [s]);
+		expect(sessionConflicts(s, all)).toEqual([
 			{
 				studentId: 't',
 				day: 0,
 				blockers: [{ label: 'Reading', kind: 'schedule', id: 'reading', level: 'nonPreferred' }]
 			}
 		]);
-		expect(conflictLevel(session, all)).toBe('nonPreferred');
-		expect(conflictLevel({ ...session, start: 620 }, all)).toBe('busy');
-		expect(conflictLevel({ ...session, start: 760, end: 790 }, all)).toBeNull();
-	});
-});
-
-describe('sessionConflicts with Protected Time', () => {
-	it('doesn’t flag Schedules that Protected Time overrides', () => {
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			windows: [{ id: 'p', startDay: 0, endDay: 4, start: 600, end: 645 }]
-		};
-		const session: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 0,
-			start: 600,
-			end: 630,
-			title: '',
-			notes: '',
-			studentIds: ['t'],
-			providerIds: []
-		};
-		expect(sessionConflicts(session, data([schoolHours, recess4, speech], [session]))).toEqual([]);
+		expect(conflictLevel(s, all)).toBe('nonPreferred');
+		expect(conflictLevel({ ...s, start: 620 }, all)).toBe('busy');
+		expect(conflictLevel({ ...s, start: 760, end: 790 }, all)).toBeNull();
 	});
 
-	it('frees only the Students whose Protected Time it is', () => {
-		// Stacy's Protected Time doesn't cover Timmy's Recess for a Session they share.
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			audience: {
-				kind: 'conditions',
-				conditions: [{ propertyId: 'g', op: 'anyOf', values: ['5th'] }]
-			},
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
-		};
-		const group: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 0,
-			start: 600,
-			end: 630,
-			title: '',
-			notes: '',
-			studentIds: ['t', 's'],
-			providerIds: []
-		};
-		expect(sessionConflicts(group, data([schoolHours, recess4, speech], [group]))).toEqual([
-			{
-				studentId: 't',
-				day: 0,
-				blockers: [{ label: '4th Grade Recess', kind: 'schedule', id: 'recess4', level: 'busy' }]
-			}
-		]);
-	});
-
-	it('still flags other Sessions inside Protected Time', () => {
-		const speech: Schedule = {
-			...recess4,
-			id: 'speech',
-			kind: 'protected',
-			windows: [{ id: 'p', startDay: 0, endDay: 0, start: 600, end: 645 }]
-		};
-		const group: Session = {
-			id: 'x',
-			startDay: 0,
-			endDay: 0,
-			start: 600,
-			end: 630,
-			title: '',
-			notes: '',
-			studentIds: ['t'],
-			providerIds: []
-		};
-		const other: Session = { ...group, id: 'y', title: 'Reading' };
-		expect(sessionConflicts(group, data([schoolHours, recess4, speech], [group, other]))).toEqual([
+	it('flags other Sessions of the same Student', () => {
+		const s = session({});
+		const other = session({ id: 'y', title: 'Reading', start: 540, end: 570 });
+		const overlapping = { ...other, start: 600, end: 630 };
+		expect(sessionConflicts(s, data([schoolHours], [s, other]))).toEqual([]);
+		expect(sessionConflicts(s, data([schoolHours], [s, overlapping]))).toEqual([
 			{
 				studentId: 't',
 				day: 0,
 				blockers: [{ label: 'Reading', kind: 'session', id: 'y', level: 'busy' }]
 			}
-		]);
-	});
-});
-
-describe('stackDays', () => {
-	it('stacks the same time on consecutive days into one block', () => {
-		expect(
-			stackDays([
-				[[600, 630]],
-				[[600, 630]],
-				[],
-				[
-					[600, 630],
-					[700, 720]
-				],
-				[[600, 630]]
-			])
-		).toEqual([
-			{ startDay: 0, endDay: 1, start: 600, end: 630 },
-			{ startDay: 3, endDay: 4, start: 600, end: 630 },
-			{ startDay: 3, endDay: 3, start: 700, end: 720 }
 		]);
 	});
 });

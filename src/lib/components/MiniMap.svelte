@@ -1,6 +1,5 @@
 <script lang="ts">
-	import type { Block } from '$lib/domain/freeTime';
-	import { PROTECTED_COLOR, busyFill, nonPreferredFill, tierFill } from '$lib/domain/palette';
+	import { busyFill, nonPreferredFill } from '$lib/domain/palette';
 	import { DAYS, GRID_END, GRID_START, formatTime } from '$lib/domain/time';
 	import type { Minute } from '$lib/domain/types';
 	import { centerOn, moveEdge, panTo, type View } from '$lib/domain/viewport';
@@ -14,14 +13,12 @@
 	let {
 		view,
 		background,
-		outlines = [],
 		items,
 		variant,
 		onview
 	}: {
 		view: View;
 		background?: BackgroundSegment[][];
-		outlines?: Block[];
 		items: GridItem[];
 		variant: 'window' | 'session';
 		onview: (view: View) => void;
@@ -91,25 +88,14 @@
 			{#each items.filter((i) => i.startDay <= d && d <= i.endDay) as item (item.id)}
 				<span
 					class="item {variant}"
-					class:dashed={item.dashed}
 					class:muted={item.muted}
+					class:busy={item.tier === 'busy'}
 					style:left="{pct(item.start)}%"
 					style:width="{pct(item.end) - pct(item.start)}%"
 					style:--c={item.color}
-					style:background={item.tier && !item.dashed ? tierFill(item.tier) : undefined}
 				></span>
 			{/each}
 		</div>
-	{/each}
-	{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
-		<span
-			class="outline"
-			style:top="{2 + block.startDay * (ROW + GAP)}px"
-			style:height="{(block.endDay - block.startDay + 1) * (ROW + GAP) - GAP}px"
-			style:left="{pct(block.start)}%"
-			style:width="{pct(block.end) - pct(block.start)}%"
-			style:border-color={PROTECTED_COLOR}
-		></span>
 	{/each}
 	<div
 		class="lens"
@@ -145,20 +131,21 @@
 		pointer-events: none;
 	}
 	.bg,
-	.item,
-	.outline {
+	.item {
 		position: absolute;
 		top: 0;
 		bottom: 0;
 		pointer-events: none;
 	}
 	.item.window {
-		background: color-mix(in srgb, var(--c) 60%, white);
+		background: color-mix(in srgb, var(--c) 45%, white);
 	}
-	.item.window.dashed {
-		background: color-mix(in srgb, var(--c) 18%, white);
-		outline: 1px dashed var(--c);
-		outline-offset: -1px;
+	.item.window.busy {
+		background: repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--c) 70%, white) 0 3px,
+			color-mix(in srgb, var(--c) 35%, white) 3px 6px
+		);
 	}
 	.item.session {
 		top: 1px;
@@ -168,12 +155,6 @@
 	}
 	.item.muted {
 		opacity: 0.5;
-	}
-	.outline {
-		box-sizing: border-box;
-		border: 1px dashed;
-		border-radius: 2px;
-		background: color-mix(in srgb, #0090ff 10%, transparent);
 	}
 	.lens {
 		position: absolute;

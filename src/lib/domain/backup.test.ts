@@ -20,7 +20,17 @@ const data: AppData = {
 			notes: 'Articulation'
 		}
 	],
-	providers: [{ id: 'p', name: 'Elliot', color: '#d34247', icon: 'user' }],
+	providers: [
+		{
+			id: 'p',
+			name: 'Elliot',
+			color: '#d34247',
+			icon: 'user',
+			minutesPeriod: 'month',
+			requiredMinutes: { s1: 120 },
+			markedScheduled: ['s1']
+		}
+	],
 	meId: 'p'
 };
 

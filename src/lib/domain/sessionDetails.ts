@@ -31,17 +31,21 @@ export function studentDetails(student: Student, properties: Property[]): string
 	return out;
 }
 
-/** A Session's Students, one line each, skipping any no longer on the Caseload. */
+/**
+ * A Session's Students, one line each, skipping any no longer on the Caseload.
+ * `nameOf` gives what each goes by, e.g. their initials; their Name otherwise.
+ */
 export function studentLines(
 	session: Session,
 	students: Student[],
-	properties: Property[]
+	properties: Property[],
+	nameOf?: Map<string, string>
 ): StudentLine[] {
 	const byId = new Map(students.map((s) => [s.id, s]));
 	return session.studentIds
 		.map((id) => byId.get(id))
 		.filter((s) => !!s)
-		.map((s) => ({ name: s.name, details: studentDetails(s, properties) }));
+		.map((s) => ({ name: nameOf?.get(s.id) ?? s.name, details: studentDetails(s, properties) }));
 }
 
 /** "Ava Lopez · 4th · EL" */

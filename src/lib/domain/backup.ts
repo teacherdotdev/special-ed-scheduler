@@ -32,7 +32,7 @@ export function isBackup(raw: unknown): boolean {
 export function parseBackup(raw: unknown): AppData {
 	const f = raw as Partial<BackupFile> | null;
 	if (!f || f.app !== 'service-scheduler' || f.kind !== 'backup')
-		throw new TransferError('This isn’t a Service Scheduler backup.');
+		throw new TransferError('This isn’t a Pullout Planner backup.');
 	if (f.version !== 1) throw new TransferError(`Unsupported backup version: ${String(f.version)}.`);
 	const d = f.data as Partial<AppData> | undefined;
 	if (

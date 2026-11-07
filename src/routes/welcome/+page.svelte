@@ -12,7 +12,7 @@
 	);
 </script>
 
-<svelte:head><title>Welcome · Service Scheduler</title></svelte:head>
+<svelte:head><title>Welcome · Pullout Planner</title></svelte:head>
 
 <div class="landing">
 	<WelcomeHeader>
@@ -28,8 +28,8 @@
 				<h1>Find the time that works for every Student.</h1>
 				<p class="lede">
 					Layer the school day, each grade’s recess and lunch, and every Student’s own schedule on
-					top of each other. Service Scheduler shows you the time your whole group is free, so you
-					can book Sessions without the guesswork.
+					top of each other. Pullout Planner shows you the time your whole group is free, so you can
+					book Sessions without the guesswork.
 				</p>
 				<a class="cta" href="/welcome/tour">Get started, it’s free <ArrowRight size={18} /></a>
 				<p class="fineprint">Runs in your browser. Nothing to install, no account to make.</p>

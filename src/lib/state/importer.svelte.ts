@@ -1,4 +1,5 @@
 import { isBackup, parseBackup } from '$lib/domain/backup';
+import { protectedScheduleNames } from '$lib/domain/migrate';
 import { parseTransferFile, TransferError, type TransferFile } from '$lib/domain/transfer';
 import type { AppData } from '$lib/domain/types';
 import {
@@ -15,8 +16,9 @@ import {
  * matched before its Students are added. The layout shows the dialogs.
  */
 class Importer {
-	pending = $state<{ file: TransferFile; filename: string } | null>(null);
-	restoring = $state<{ data: AppData; filename: string } | null>(null);
+	/** `dropped` names the file's Protected Time Schedules, which no longer exist (ADR 0007). */
+	pending = $state<{ file: TransferFile; filename: string; dropped: string[] } | null>(null);
+	restoring = $state<{ data: AppData; filename: string; dropped: string[] } | null>(null);
 	spreadsheet = $state<{ sheets: SheetTable[]; filename: string } | null>(null);
 	error = $state<string | null>(null);
 
@@ -37,8 +39,19 @@ class Importer {
 			} catch {
 				throw new TransferError('This file isn’t valid JSON.');
 			}
-			if (isBackup(raw)) this.restoring = { data: parseBackup(raw), filename: f.name };
-			else this.pending = { file: parseTransferFile(text), filename: f.name };
+			const r = raw as { schedules?: unknown; data?: { schedules?: unknown } } | null;
+			if (isBackup(raw))
+				this.restoring = {
+					data: parseBackup(raw),
+					filename: f.name,
+					dropped: protectedScheduleNames(r?.data?.schedules)
+				};
+			else
+				this.pending = {
+					file: parseTransferFile(text),
+					filename: f.name,
+					dropped: protectedScheduleNames(r?.schedules)
+				};
 		} catch (e) {
 			this.error = e instanceof TransferError ? e.message : 'This file couldn’t be read.';
 		}

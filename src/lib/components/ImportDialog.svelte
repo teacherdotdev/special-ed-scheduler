@@ -1,11 +1,15 @@
 <script lang="ts">
-	import { scheduleColor } from '$lib/domain/palette';
 	import { planImport, type TransferFile } from '$lib/domain/transfer';
 	import { store } from '$lib/state/store.svelte';
+	import DroppedProtectedTime from './DroppedProtectedTime.svelte';
 	import Modal from './Modal.svelte';
 
-	let { file, filename, onclose }: { file: TransferFile; filename: string; onclose: () => void } =
-		$props();
+	let {
+		file,
+		filename,
+		dropped = [],
+		onclose
+	}: { file: TransferFile; filename: string; dropped?: string[]; onclose: () => void } = $props();
 
 	// Planned once against the data as it was when the file was dropped.
 	// svelte-ignore state_referenced_locally
@@ -49,6 +53,14 @@
 		</label>
 	{/if}
 
+	{#if includeCaseload && plan.minutes.length}
+		<p class="muted note minutes">
+			With Required Minutes for {plan.minutes
+				.map((m) => `${m.provider}${m.exists ? '' : ' (new Provider)'}`)
+				.join(', ')}. Students are matched by Name.
+		</p>
+	{/if}
+
 	{#if plan.schedules.length}
 		<div class="row strong">Schedules</div>
 		<div class="list">
@@ -59,12 +71,16 @@
 						checked={scheduleIds.includes(s.id)}
 						onchange={() => (scheduleIds = toggled(scheduleIds, s.id))}
 					/>
-					<span class="swatch" style:background={scheduleColor(s)}></span>
+					<span class="swatch" style:background={s.colors[0] ?? 'var(--line)'}></span>
 					{s.name}
 					{#if s.exists}<span class="exists">already exists; adds a copy</span>{/if}
 				</label>
 			{/each}
 		</div>
+	{/if}
+
+	{#if dropped.length}
+		<DroppedProtectedTime names={dropped} verb="will be left out" />
 	{/if}
 
 	{#if plan.providers.length}
@@ -141,5 +157,8 @@
 	.note {
 		font-size: 12px;
 		margin-bottom: 0;
+	}
+	.note.minutes {
+		margin: 0 0 8px 24px;
 	}
 </style>

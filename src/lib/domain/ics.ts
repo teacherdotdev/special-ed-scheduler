@@ -74,7 +74,7 @@ export function buildIcs(
 	const lines = [
 		'BEGIN:VCALENDAR',
 		'VERSION:2.0',
-		'PRODID:-//teacher.dev//Service Scheduler//EN',
+		'PRODID:-//teacher.dev//Pullout Planner//EN',
 		'CALSCALE:GREGORIAN',
 		`X-WR-CALNAME:${escape(calendarName)}`
 	];

@@ -1,19 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import {
-		Ellipsis,
-		FileDown,
-		FileUp,
-		Plus,
-		ShieldCheck,
-		Trash2,
-		TriangleAlert
-	} from '@lucide/svelte';
+	import { Ellipsis, FileDown, FileUp, Plus, Trash2, TriangleAlert } from '@lucide/svelte';
 	import { downloadJson } from '$lib/components/download';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
 	import ScheduleThumbnail from '$lib/components/ScheduleThumbnail.svelte';
-	import { scheduleColor } from '$lib/domain/palette';
+	import { windowColors } from '$lib/domain/palette';
 	import {
 		audienceMembers,
 		describeAudience,
@@ -77,16 +69,10 @@
 			{#each data.schedules as s (s.id)}
 				{@const members = audienceMembers(data.students, s.audience).length}
 				{@const warn = hasNoAudience(s.audience) || duplicateProperties(s.audience).length > 0}
-				<div class="card" style:--c={scheduleColor(s)}>
+				<div class="card" style:--c={windowColors(s.windows)[0] ?? 'var(--line-strong)'}>
 					<div class="top">
-						<span class="swatch"></span>
 						<!-- The link covers the whole card; the menu sits above it. -->
 						<a class="open" href="/schedules/{s.id}">{s.name}</a>
-						{#if s.kind === 'protected'}
-							<span class="protected" title="Protected Time" aria-label="Protected Time">
-								<ShieldCheck size={15} />
-							</span>
-						{/if}
 						<div class="more">
 							<Popover
 								align="right"
@@ -256,17 +242,6 @@
 	}
 	.menu .danger {
 		color: var(--danger);
-	}
-	.protected {
-		display: inline-flex;
-		flex: none;
-		color: var(--muted);
-	}
-	.swatch {
-		width: 12px;
-		height: 12px;
-		border-radius: 3px;
-		background: var(--c);
 	}
 	.audience {
 		display: flex;

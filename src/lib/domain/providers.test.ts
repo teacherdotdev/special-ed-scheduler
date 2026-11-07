@@ -50,7 +50,20 @@ describe('plannerSessions', () => {
 });
 
 describe('resolvePlanningFor', () => {
-	const data = { providers: [{ id: 'me', name: 'E', color: '', icon: '' }], meId: 'me' };
+	const data = {
+		providers: [
+			{
+				id: 'me',
+				name: 'E',
+				color: '',
+				icon: '',
+				minutesPeriod: null,
+				requiredMinutes: {},
+				markedScheduled: []
+			}
+		],
+		meId: 'me'
+	};
 	it('falls back to Me when the Provider is gone', () => {
 		expect(resolvePlanningFor('gone', data)).toBe('me');
 		expect(resolvePlanningFor('everyone', data)).toBeNull();
