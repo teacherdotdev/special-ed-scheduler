@@ -23,6 +23,10 @@
 	import { importer } from '$lib/state/importer.svelte';
 	import { onboarding } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
+	import { loadAnalytics } from '$lib/analytics';
+	import { onMount } from 'svelte';
+
+	onMount(loadAnalytics);
 
 	let { children } = $props();
 

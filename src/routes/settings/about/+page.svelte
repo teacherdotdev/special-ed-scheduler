@@ -33,8 +33,7 @@
 	<h2>Feedback &amp; ideas</h2>
 	<p>
 		Tell us what’s working, what’s not, or pitch us a tool you wish existed. Email
-		<a href="mailto:support@teacher.dev?subject=Service%20Scheduler%20feedback"
-			>support@teacher.dev</a
+		<a href="mailto:support@teacher.dev?subject=Pullout%20Planner%20feedback">support@teacher.dev</a
 		>.
 	</p>
 </section>
