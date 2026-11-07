@@ -1,10 +1,10 @@
 <section class="card">
 	<h2>What we collect</h2>
 	<p>
-		Pullout Planner does not collect personal information from teachers or students. We use
+		Special Ed Scheduler does not collect personal information from teachers or students. We use
 		Cloudflare Web Analytics to anonymously count the number of visits, which helps us understand
-		how Pullout Planner is being used in schools. Cloudflare Web Analytics is cookieless, does not
-		fingerprint visitors, and does not track users across other sites; see Cloudflare’s
+		how Special Ed Scheduler is being used in schools. Cloudflare Web Analytics is cookieless, does
+		not fingerprint visitors, and does not track users across other sites; see Cloudflare’s
 		<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer"
 			>privacy policy</a
 		> for details. We do not share, sell, or otherwise transfer any visitor data to third parties.
@@ -26,7 +26,7 @@
 <section class="card">
 	<h2>Questions?</h2>
 	<p>
-		Email <a href="mailto:support@teacher.dev?subject=Pullout%20Planner%20privacy"
+		Email <a href="mailto:support@teacher.dev?subject=Special%20Ed%20Scheduler%20privacy"
 			>support@teacher.dev</a
 		>.
 	</p>

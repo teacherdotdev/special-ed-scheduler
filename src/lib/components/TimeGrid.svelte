@@ -173,11 +173,6 @@
 	const TRACK_BORDER = 2;
 	/** The week always fits the height it's given: rows share it, squishing blocks if need be. */
 	const ROW_H = $derived(Math.max(24, (viewportH - HEADER_H - TRACK_BORDER) / 5));
-	/**
-	 * Sessions carry their Students in full, so the Planner opens zoomed in to
-	 * this many pixels an hour to wrap less. Windows open on the whole day.
-	 */
-	const HOUR_W = 200;
 	const PAD = 8;
 	const LANE = 8;
 	const BAND_GAP = 3;
@@ -199,9 +194,8 @@
 			if (fitted.start !== view.start || fitted.end !== view.end) view = fitted;
 			return;
 		}
-		view = sessions
-			? clampView({ start: GRID_START, end: GRID_START + (viewportW / HOUR_W) * 60 })
-			: WHOLE_DAY_VIEW;
+		// Both the Planner and the editor open on the whole day.
+		view = WHOLE_DAY_VIEW;
 	});
 	const canvasW = $derived(view ? dayWidth(view, viewportW) : viewportW);
 

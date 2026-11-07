@@ -1,4 +1,4 @@
-# Pullout Planner
+# Special Ed Scheduler
 
 A tool for school service providers (e.g. speech-language pathologists) to layer the many weekly schedules that constrain their students and find the time those students have free in common for services.
 
