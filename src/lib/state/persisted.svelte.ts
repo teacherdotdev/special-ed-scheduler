@@ -1,6 +1,7 @@
 import type { CaseloadSort } from '$lib/domain/sort';
-import type { Condition } from '$lib/domain/types';
+import type { Condition, Tier } from '$lib/domain/types';
 import type { Tool } from '$lib/components/TimeGrid.svelte';
+import type { View } from '$lib/domain/viewport';
 
 /**
  * A bit of per-page editor state (selection, filters, tool) that survives
@@ -37,7 +38,13 @@ export const plannerUi = new Persisted('service-scheduler:v1:ui:planner', {
 	tool: 'draw' as Tool,
 	sessionIds: [] as string[],
 	/** A Provider's id, 'everyone', or '' for Me. */
-	planningFor: ''
+	planningFor: '',
+	/** Which of the Provider's Students the list shows (ADR 0008). */
+	tab: 'unscheduled' as 'unscheduled' | 'scheduled',
+	/** Students go by their initials across the Planner, Printout and Calendar File. */
+	showInitials: false,
+	/** The Planner's zoom and scroll, kept across refreshes and page changes. */
+	view: null as View | null
 }).value;
 
 /** The column the Caseload is sorted by, if any. It only changes the view, never the data. */
@@ -46,7 +53,13 @@ export const caseloadUi = new Persisted('service-scheduler:v1:ui:caseload', {
 }).value;
 
 export const editorUi = new Persisted('service-scheduler:v1:ui:editor', {
-	tool: 'draw' as Tool
+	tool: 'draw' as Tool,
+	/** What each Schedule's new Windows are drawn as, by Schedule id. */
+	drawAs: {} as Record<string, { tier: Tier; color: string }>,
+	/** Other Schedules shown faded behind each Schedule's Windows, by Schedule id. */
+	showing: {} as Record<string, string[]>,
+	/** The editor's zoom and scroll, shared by every Schedule. */
+	view: null as View | null
 }).value;
 
 /**

@@ -14,20 +14,22 @@
 		toTimeInput
 	} from '$lib/domain/time';
 	import type { Day, Session, Tier } from '$lib/domain/types';
+	import { displayNames } from '$lib/domain/initials';
+	import { plannerUi } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
 	import ProviderPicker from './ProviderPicker.svelte';
 
 	let { session, onclose }: { session: Session; onclose: () => void } = $props();
 
 	const students = $derived(store.data.students);
-	const names = $derived(
-		session.studentIds.map((id) => students.find((s) => s.id === id)?.name).filter(Boolean)
-	);
+	/** Full Names, or initials when the Planner shows them. */
+	const nameOf = $derived(displayNames(students, plannerUi.showInitials));
+	const names = $derived(session.studentIds.map((id) => nameOf.get(id)).filter(Boolean));
 	/** One line per Student and blocker, listing the days it clashes, Busy ones first. */
 	const conflicts = $derived.by(() => {
 		const grouped = new Map<string, { name: string; label: string; level: Tier; days: Day[] }>();
 		for (const c of sessionConflicts(session, store.data)) {
-			const name = students.find((s) => s.id === c.studentId)?.name ?? '';
+			const name = nameOf.get(c.studentId) ?? '';
 			for (const b of c.blockers) {
 				const key = `${c.studentId}|${b.id}`;
 				const entry = grouped.get(key) ?? { name, label: b.label, level: b.level, days: [] };
@@ -54,7 +56,7 @@
 	const onlyNonPreferred = $derived(conflicts.every(([, c]) => c.level === 'nonPreferred'));
 	function otherNames(ids: string[]) {
 		return ids
-			.map((id) => students.find((s) => s.id === id)?.name)
+			.map((id) => nameOf.get(id))
 			.filter(Boolean)
 			.join(', ');
 	}
@@ -169,10 +171,10 @@
 				{@const s = students.find((x) => x.id === id)}
 				{#if s}
 					<span class="chip">
-						{s.name}
+						{nameOf.get(s.id)}
 						<button
 							class="x"
-							aria-label="Remove {s.name}"
+							aria-label="Remove {nameOf.get(s.id)}"
 							onclick={() => update((x) => (x.studentIds = x.studentIds.filter((i) => i !== id)))}
 						>
 							<X size={12} />
@@ -194,7 +196,7 @@
 				}}
 			>
 				<option value="">+ Add Student…</option>
-				{#each addable as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+				{#each addable as s (s.id)}<option value={s.id}>{nameOf.get(s.id)}</option>{/each}
 			</select>
 		{/if}
 	</section>

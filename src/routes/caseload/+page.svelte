@@ -13,6 +13,7 @@
 		FileDown,
 		FileUp,
 		ListChecks,
+		Timer,
 		Plus,
 		Sheet,
 		Trash2,
@@ -27,9 +28,12 @@
 	} from '$lib/domain/audience';
 	import { clone } from '$lib/domain/clone';
 	import { sessionsFor } from '$lib/domain/freeTime';
+	import { MINUTES_TIP, parseMinutes } from '$lib/domain/minutes';
 	import { deleteOption } from '$lib/domain/options';
+	import { meFirst, providerLabel } from '$lib/domain/providers';
 	import { sortStudents } from '$lib/domain/sort';
-	import { NAME_PROPERTY_ID, type Property, type Student } from '$lib/domain/types';
+	import { NAME_PROPERTY_ID, type Property, type Provider, type Student } from '$lib/domain/types';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
@@ -44,6 +48,28 @@
 	const data = $derived(store.data);
 
 	const students = $derived(sortStudents(data.students, data.properties, caseloadUi.sort));
+
+	/** Providers with a Minutes column, Me first (ADR 0008); and those who could add one. */
+	const minutesProviders = $derived(
+		meFirst(data.providers, data.meId).filter((p) => p.minutesPeriod !== null)
+	);
+	const withoutMinutes = $derived(
+		meFirst(data.providers, data.meId).filter((p) => p.minutesPeriod === null)
+	);
+	let addingMinutes = $state(false);
+	let removingMinutes = $state<Provider | null>(null);
+	/** Columns after Name: Properties, then Minutes. */
+	const columnCount = $derived(data.properties.length + minutesProviders.length);
+
+	function setMinutes(provider: Provider, student: Student, input: HTMLInputElement) {
+		const n = parseMinutes(input.value);
+		if (n === 'invalid') {
+			input.value = String(provider.requiredMinutes[student.id] ?? '');
+			return;
+		}
+		store.setRequiredMinutes(provider.id, student.id, n);
+		input.value = n === undefined ? '' : String(n);
+	}
 
 	/** Each click on a column's sort button goes A→Z, then Z→A, then back to the order Students were added in. */
 	function cycleSort(by: string) {
@@ -170,6 +196,38 @@
 		</div>
 		<div class="head-actions">
 			<UndoButtons />
+			<Popover bind:open={addingMinutes} align="right" minWidth={220}>
+				{#snippet trigger({ toggle })}
+					<button
+						class="export"
+						disabled={withoutMinutes.length === 0}
+						title={data.providers.length === 0
+							? 'Add a Provider first'
+							: withoutMinutes.length === 0
+								? 'Every Provider has a Minutes column'
+								: 'Add a column of Required Minutes for a Provider'}
+						onclick={toggle}
+					>
+						<Plus size={16} /> Minutes for… <ChevronDown size={14} />
+					</button>
+				{/snippet}
+				{#snippet children({ close })}
+					{#each withoutMinutes as p (p.id)}
+						<button
+							class="pick"
+							onclick={() => {
+								close();
+								store.addMinutesColumn(p.id);
+							}}
+						>
+							<span class="pdot" style:background={p.color}
+								><PropertyIcon name={p.icon} size={10} /></span
+							>
+							{providerLabel(p, data.meId)}
+						</button>
+					{/each}
+				{/snippet}
+			</Popover>
 			<Popover bind:open={importing} align="right" minWidth={240}>
 				{#snippet trigger({ toggle })}
 					<button class="export" onclick={toggle}>
@@ -193,7 +251,7 @@
 							importer.pick();
 						}}
 					>
-						<FileUp size={14} /> Service Scheduler file
+						<FileUp size={14} /> Pullout Planner file
 					</button>
 				{/snippet}
 			</Popover>
@@ -311,6 +369,60 @@
 							</div>
 						</th>
 					{/each}
+					{#each minutesProviders as p (p.id)}
+						<th class="minutes-col">
+							<div class="th-row">
+								<Popover
+									block
+									align="right"
+									bind:open={
+										() => openHeader === `m:${p.id}`, (v) => (openHeader = v ? `m:${p.id}` : null)
+									}
+								>
+									{#snippet trigger({ toggle })}
+										<button
+											class="header-btn"
+											title="Required Minutes for {p.name}"
+											onclick={toggle}
+										>
+											<Timer size={13} />
+											<span class="th-name">{p.name}</span>
+											<span class="unit">min/{p.minutesPeriod === 'month' ? 'mo' : 'wk'}</span>
+										</button>
+									{/snippet}
+									{#snippet children({ close })}
+										<div class="field">
+											Required Minutes for {providerLabel(p, data.meId)}
+											<div class="seg" role="radiogroup" aria-label="Minutes are entered">
+												{#each ['week', 'month'] as const as period (period)}
+													<button
+														role="radio"
+														aria-checked={p.minutesPeriod === period}
+														class:active={p.minutesPeriod === period}
+														onclick={() => store.setMinutesPeriod(p.id, period)}
+														>per {period}</button
+													>
+												{/each}
+											</div>
+										</div>
+										<p class="muted type-note">{MINUTES_TIP}</p>
+										<button
+											class="menu-danger"
+											onclick={() => {
+												close();
+												removingMinutes = p;
+											}}
+										>
+											<Trash2 size={14} /> Remove Minutes column
+										</button>
+									{/snippet}
+								</Popover>
+								<span class="tip-slot"
+									><InfoTip label="How minutes are counted" text={MINUTES_TIP} /></span
+								>
+							</div>
+						</th>
+					{/each}
 					<th class="add-col">
 						<Popover bind:open={addingColumn} align="right" block>
 							{#snippet trigger({ toggle })}
@@ -384,6 +496,17 @@
 								{/if}
 							</td>
 						{/each}
+						{#each minutesProviders as p (p.id)}
+							<td class="minutes-col">
+								<input
+									class="cell num"
+									inputmode="numeric"
+									aria-label="{s.name}’s Required Minutes per {p.minutesPeriod} for {p.name}"
+									value={p.requiredMinutes[s.id] ?? ''}
+									onchange={(e) => setMinutes(p, s, e.currentTarget)}
+								/>
+							</td>
+						{/each}
 						<td class="add-col">
 							<button
 								class="icon row-delete"
@@ -424,11 +547,11 @@
 								onblur={() => commitDraft(null)}
 							/>
 						</td>
-						<td colspan={data.properties.length + 1} class="error">{draft.error}</td>
+						<td colspan={columnCount + 1} class="error">{draft.error}</td>
 					</tr>
 				{/if}
 				<tr>
-					<td colspan={data.properties.length + 2} class="new-row">
+					<td colspan={columnCount + 2} class="new-row">
 						<button class="new-btn" onclick={startDraft}><Plus size={15} /> New Student</button>
 					</td>
 				</tr>
@@ -526,6 +649,28 @@
 		{:else}
 			<p>{s.name} isn’t in any Sessions.</p>
 		{/if}
+	</Modal>
+{/if}
+
+{#if removingMinutes}
+	{@const p = removingMinutes}
+	{@const count = Object.keys(p.requiredMinutes).length}
+	<Modal
+		title="Remove {p.name}’s Minutes column?"
+		confirmLabel="Remove column"
+		danger
+		oncancel={() => (removingMinutes = null)}
+		onconfirm={() => {
+			store.removeMinutesColumn(p.id);
+			removingMinutes = null;
+		}}
+	>
+		<p>
+			This clears {p.name}’s Required Minutes for {count} Student{count === 1 ? '' : 's'}{p
+				.markedScheduled.length
+				? `, and the ${p.markedScheduled.length} they’ve Marked Scheduled`
+				: ''}. You can undo it.
+		</p>
 	</Modal>
 {/if}
 
@@ -772,6 +917,62 @@
 	}
 	.impact {
 		padding-left: 18px;
+	}
+	th.minutes-col,
+	td.minutes-col {
+		min-width: 140px;
+		width: 140px;
+	}
+	.th-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.unit {
+		margin-left: auto;
+		font-size: 11px;
+		color: var(--muted);
+		font-weight: 400;
+	}
+	.tip-slot {
+		flex: none;
+		margin-right: 4px;
+	}
+	.cell.num {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	.seg {
+		display: flex;
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	.seg button {
+		flex: 1;
+		border: none;
+		border-radius: 0;
+		background: none;
+		padding: 5px 8px;
+		font-size: 13px;
+		color: var(--text);
+	}
+	.seg button + button {
+		border-left: 1px solid var(--line);
+	}
+	.seg button.active {
+		background: var(--accent-soft);
+		color: var(--accent-strong);
+		font-weight: 600;
+	}
+	.pdot {
+		display: inline-grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		border-radius: 999px;
+		color: white;
+		flex: none;
 	}
 	.warn {
 		color: #9a5b00;

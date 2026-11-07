@@ -67,17 +67,17 @@ export interface Span {
 /** Busy: its Students can't be seen then. Non-preferred: they could be, but would rather not. */
 export type Tier = 'busy' | 'nonPreferred';
 
-/** Protected Time keeps its marked time free for its own Students over every other Schedule. */
-export type ScheduleKind = Tier | 'protected';
-
-export type Window = Span;
+/** A Window marks its time Busy or Non-preferred, in its own color, under an optional Label. */
+export interface Window extends Span {
+	tier: Tier;
+	color: string;
+	/** Empty when the Window goes by its Schedule's name. */
+	label: string;
+}
 
 export interface Schedule {
 	id: string;
 	name: string;
-	color: string;
-	/** What its marked time means for its Students; every Window in it is of this kind. */
-	kind: ScheduleKind;
 	audience: Audience;
 	windows: Window[];
 }
@@ -89,7 +89,19 @@ export interface Provider {
 	color: string;
 	/** Name of the icon shown with the Provider, from the curated set. */
 	icon: string;
+	/**
+	 * Whether the Caseload shows this Provider's Minutes column, and whether
+	 * their Required Minutes are entered per week or per month (ADR 0008).
+	 */
+	minutesPeriod: MinutesPeriod | null;
+	/** Each Student's Required Minutes with this Provider, as entered (in `minutesPeriod`), by Student id. */
+	requiredMinutes: Record<string, number>;
+	/** The Students this Provider has Marked Scheduled, by id. */
+	markedScheduled: string[];
 }
+
+/** A month counts as 4 weeks, since the Template Week repeats. */
+export type MinutesPeriod = 'week' | 'month';
 
 export interface Session extends Span {
 	title: string;

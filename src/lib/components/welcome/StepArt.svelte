@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { GraduationCap, Plus, User } from '@lucide/svelte';
+	import { BUSY_COLOR } from '$lib/domain/palette';
 	import DayStrip from './DayStrip.svelte';
 	import {
 		FIFTH,
@@ -18,7 +19,7 @@
 	 */
 	let { step }: { step: 'caseload' | 'properties' | 'schedules' | 'combine' } = $props();
 
-	const layer = (s: SampleSchedule) => ({ color: s.color, spans: s.windows });
+	const layer = (s: SampleSchedule) => ({ color: BUSY_COLOR, spans: s.windows.map((w) => w.span) });
 	const hours = [8, 10, 12, 14].map((h) => h * 60);
 	const pct = (m: number) => ((m - 8 * 60) / (7 * 60)) * 100;
 </script>
@@ -58,15 +59,16 @@
 	{:else if step === 'schedules'}
 		<div class="cards">
 			{#each [SCHOOL, FOURTH, FIFTH] as s, i (s.name)}
-				<div class="card" style:--c={s.color} style:--i={i}>
+				<div class="card" style:--c={s.windows[0].color} style:--i={i}>
 					<div class="card-top">
 						<span class="swatch"></span>
 						<strong>{s.name}</strong>
 					</div>
 					<div class="audience">{s.audience}</div>
 					<div class="windows">
-						{#each s.windows as [a, b] (a)}
-							<span style:left="{pct(a)}%" style:width="{pct(b) - pct(a)}%"></span>
+						{#each s.windows as { span: [a, b], color } (a)}
+							<span style:left="{pct(a)}%" style:width="{pct(b) - pct(a)}%" style:--c={color}
+							></span>
 						{/each}
 					</div>
 				</div>
@@ -96,7 +98,8 @@
 			<div class="legend" style:--i={3}>
 				<span><i class="free"></i> Free for everyone</span>
 				{#each [SCHOOL, FOURTH, FIFTH] as s (s.name)}
-					<span><i style:background="color-mix(in srgb, {s.color} 42%, white)"></i>{s.name}</span>
+					<span><i style:background="color-mix(in srgb, {BUSY_COLOR} 42%, white)"></i>{s.name}</span
+					>
 				{/each}
 			</div>
 		</div>

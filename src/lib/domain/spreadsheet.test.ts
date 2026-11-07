@@ -240,3 +240,79 @@ describe('applySpreadsheet', () => {
 		expect(d.students[0]).toEqual({ id: 'cal', name: 'Cal Reyes', values: { g: '4th' } });
 	});
 });
+
+describe('Minutes columns', () => {
+	const ids = () => {
+		let n = 0;
+		return () => `id${++n}`;
+	};
+	const minutesTable: Table = {
+		headers: ['Name', 'Minutes', 'Ana minutes'],
+		rows: [
+			['Ava Lopez', '60', '120 min/month'],
+			['Ben Ortiz', 'weekly', ''],
+			['Cal Reyes', '30', '30']
+		]
+	};
+	const withProviders = (): AppData => ({
+		...data(),
+		providers: [
+			{
+				id: 'me',
+				name: 'Elliot',
+				color: '',
+				icon: '',
+				minutesPeriod: null,
+				requiredMinutes: {},
+				markedScheduled: []
+			},
+			{
+				id: 'ana',
+				name: 'Ana',
+				color: '',
+				icon: '',
+				minutesPeriod: 'month',
+				requiredMinutes: {},
+				markedScheduled: []
+			}
+		],
+		meId: 'me'
+	});
+
+	it('guesses Me for "Minutes" and a Provider by name', () => {
+		const d = withProviders();
+		const m = guessMapping(minutesTable, d.properties, d.providers, d.meId);
+		expect(m.columns.map((c) => c.destination)).toEqual([
+			{ kind: 'name' },
+			{ kind: 'minutes', providerId: 'me' },
+			{ kind: 'minutes', providerId: 'ana' }
+		]);
+		expect(columnReport(minutesTable, 1, m.columns[1], d.properties).misfits).toEqual([
+			{ value: 'weekly', count: 1 }
+		]);
+	});
+
+	it('sets new Students’ Required Minutes as entered, adding a Minutes column if needed', () => {
+		const d = withProviders();
+		applySpreadsheet(
+			d,
+			minutesTable,
+			guessMapping(minutesTable, d.properties, d.providers, d.meId),
+			ids()
+		);
+		const idOf = (name: string) => d.students.find((s) => s.name === name)!.id;
+		const [me, ana] = d.providers;
+		expect(me.minutesPeriod).toBe('week');
+		expect(me.requiredMinutes).toEqual({ [idOf('Ava Lopez')]: 60 });
+		expect(ana.requiredMinutes).toEqual({ [idOf('Ava Lopez')]: 120 });
+	});
+
+	it('won’t match two columns to one Provider’s minutes', () => {
+		const d = withProviders();
+		const m = guessMapping(minutesTable, d.properties, d.providers, d.meId);
+		m.columns[2].destination = { kind: 'minutes', providerId: 'me' };
+		expect(planSpreadsheet(d, minutesTable, m).problems).toEqual([
+			'Two columns are matched to Minutes for Elliot.'
+		]);
+	});
+});

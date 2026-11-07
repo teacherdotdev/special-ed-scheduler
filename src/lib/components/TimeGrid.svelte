@@ -12,14 +12,12 @@
 		subtitle?: string;
 		/** A Session's worst Conflict, outlined red for Busy or yellow for Non-preferred. */
 		conflict?: Tier;
-		/** The kind of time a Window marks, drawn in its stripes. */
+		/** A Window's tier: striped in its color when Busy, a pale tint when Non-preferred. */
 		tier?: Tier;
 		/** Icon names shown before the title, e.g. a Session's Providers. */
 		icons?: string[];
 		/** Drawn faded, as context rather than the focus. */
 		muted?: boolean;
-		/** Drawn with a dashed border, e.g. a Window of Protected Time. */
-		dashed?: boolean;
 		/** One line each beneath the subtitle, e.g. a Session's Students with their details. */
 		lines?: { name: string; details: string[] }[];
 	}
@@ -31,6 +29,21 @@
 		busy: number;
 		/** How many are Non-preferred here and not Busy. */
 		nonPreferred: number;
+	}
+
+	/** Another Schedule's Window, drawn faded behind the items for reference. It can't be touched. */
+	export interface OverlayBlock extends GridRect {
+		key: string;
+		color: string;
+		tier: Tier;
+		name: string;
+	}
+
+	/** Right-click and double-click actions for Windows: tier, color and Label. */
+	export interface WindowActions {
+		ontier: (ids: string[], tier: Tier) => void;
+		oncolor: (ids: string[], color: string) => void;
+		onlabel: (id: string, label: string) => void;
 	}
 
 	/**
@@ -60,16 +73,16 @@
 		SplitSquareVertical,
 		Trash2,
 		CalendarMinus,
-		TriangleAlert
+		TriangleAlert,
+		Ban,
+		Tag
 	} from '@lucide/svelte';
-	import type { Block } from '$lib/domain/freeTime';
 	import {
 		NON_PREFERRED_COLOR,
-		PROTECTED_COLOR,
+		PALETTE,
 		busyFill,
 		nonPreferredFill,
-		textOn,
-		tierFill
+		textOn
 	} from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import {
@@ -103,8 +116,8 @@
 		noun: string;
 		variant: 'window' | 'session';
 		background?: BackgroundSegment[][];
-		/** Time outlined as always free, e.g. Protected Time; stacked days come as one block. */
-		outlines?: Block[];
+		/** Other Schedules' Windows, shown for reference behind the items. */
+		overlay?: OverlayBlock[];
 		tooltip?: (day: Day, minute: Minute) => string[] | null;
 		/** Extra reason a geometrically mergeable selection can't merge (e.g. different Students). */
 		mergeBlocker?: (ids: string[]) => string | null;
@@ -122,6 +135,10 @@
 		onduplicate: (copies: RectChange[]) => void;
 		ondelete: (ids: string[]) => void;
 		onmerge: (ids: string[], rect: GridRect) => void;
+		/** When set, Windows can be switched Busy or Non-preferred, recolored and labelled. */
+		windowActions?: WindowActions;
+		/** The part of the day shown, bindable so a page can keep its zoom across visits. */
+		view?: View | null;
 	}
 
 	let {
@@ -131,7 +148,7 @@
 		noun,
 		variant,
 		background,
-		outlines = [],
+		overlay = [],
 		tooltip,
 		mergeBlocker,
 		onselect,
@@ -141,7 +158,9 @@
 		onmenu,
 		onduplicate,
 		ondelete,
-		onmerge
+		onmerge,
+		windowActions,
+		view = $bindable(null)
 	}: Props = $props();
 
 	const RANGE = GRID_END - GRID_START;
@@ -171,10 +190,15 @@
 	let root: HTMLDivElement | undefined = $state();
 	let scroller: HTMLDivElement | undefined = $state();
 
-	/** The part of the day shown across the width; null until the grid has been measured. */
-	let view = $state<View | null>(null);
+	/** The part of the day shown across the width; null until the grid has been measured or a saved one is given. */
 	$effect(() => {
-		if (view || viewportW === 0) return;
+		if (viewportW === 0) return;
+		if (view) {
+			// A saved view from before the day's range changed still has to fit.
+			const fitted = clampView(view);
+			if (fitted.start !== view.start || fitted.end !== view.end) view = fitted;
+			return;
+		}
 		view = sessions
 			? clampView({ start: GRID_START, end: GRID_START + (viewportW / HOUR_W) * 60 })
 			: WHOLE_DAY_VIEW;
@@ -318,7 +342,41 @@
 	/** The right-click action being hovered, previewed on the grid until the menu closes. */
 	let menuHover = $state<MenuChoice | null>(null);
 
-	type MenuChoice = MenuAction | 'merge' | 'deleteAll';
+	type TierChoice = 'markBusy' | 'markNonPreferred';
+	type MenuChoice = MenuAction | 'merge' | 'deleteAll' | 'editLabel' | TierChoice;
+	const TIER_OF: Record<TierChoice, Tier> = { markBusy: 'busy', markNonPreferred: 'nonPreferred' };
+	const isTierChoice = (c: MenuChoice): c is TierChoice => c in TIER_OF;
+	/** What a menu action applies to: the selection, or the item right-clicked. */
+	const menuTargets = () => (menu ? (menu.multi ? [...selectedIds] : [menu.id]) : []);
+	/** A color swatch hovered in the menu, previewed on its targets. */
+	let colorHover = $state<string | null>(null);
+
+	/** The Window whose Label is being typed, right on its block. */
+	let editingId = $state<string | null>(null);
+	let editingText = $state('');
+
+	/** Start typing a Window's Label in place (double-click, Enter, or the menu). */
+	export function editLabel(id: string) {
+		if (!windowActions) return;
+		const item = items.find((i) => i.id === id);
+		if (!item) return;
+		editingId = id;
+		editingText = item.title ?? '';
+	}
+
+	function commitLabel() {
+		if (editingId === null) return;
+		const id = editingId;
+		editingId = null;
+		const item = items.find((i) => i.id === id);
+		if (item && editingText.trim() !== (item.title ?? ''))
+			windowActions?.onlabel(id, editingText.trim());
+	}
+
+	const focusOnMount: Attachment<HTMLInputElement> = (node) => {
+		node.focus();
+		node.select();
+	};
 
 	type Shown = GridItem & { look?: 'piece' | 'removed' | 'copy' | 'added' };
 
@@ -374,6 +432,19 @@
 			];
 		}
 		if (!menu) return list;
+		if (isTierChoice(hover) || colorHover) {
+			const targets = new Set(menuTargets());
+			return list.map((i) =>
+				targets.has(i.id)
+					? {
+							...i,
+							...(isTierChoice(hover) ? { tier: TIER_OF[hover] } : {}),
+							...(colorHover ? { color: colorHover } : {})
+						}
+					: i
+			);
+		}
+		if (hover === 'editLabel') return list;
 		const target = list.find((i) => i.id === menu!.id);
 		if (!target) return list;
 		let n = 0;
@@ -649,7 +720,7 @@
 		if (!multi) onselect([item.id], false);
 		// Viewport coordinates: the menu is fixed so the grid's scroll area can't clip it.
 		const MENU_W = 220;
-		const MENU_H = 150;
+		const MENU_H = windowActions ? 300 : 150;
 		menu = {
 			x: Math.min(e.clientX, window.innerWidth - MENU_W - 8),
 			y: e.clientY + MENU_H > window.innerHeight ? e.clientY - MENU_H : e.clientY,
@@ -681,6 +752,22 @@
 	function closeMenu() {
 		menu = null;
 		menuHover = null;
+		colorHover = null;
+	}
+
+	function ondblclick(e: MouseEvent) {
+		// The track captures the pointer, so the event targets it: find the block under the pointer.
+		const block = document
+			.elementsFromPoint(e.clientX, e.clientY)
+			.map((el) => el.closest<HTMLElement>('[data-item]'))
+			.find((el) => !!el);
+		if (block && windowActions && items.some((i) => i.id === block.dataset.item))
+			editLabel(block.dataset.item!);
+	}
+
+	function pickColor(color: string) {
+		windowActions?.oncolor(menuTargets(), color);
+		closeMenu();
 	}
 
 	/** Why the current selection can't merge, or null if it can. */
@@ -701,7 +788,9 @@
 
 	function act(action: MenuChoice) {
 		if (!menu) return;
-		if (action === 'merge') mergeSelection();
+		if (isTierChoice(action)) windowActions?.ontier(menuTargets(), TIER_OF[action]);
+		else if (action === 'editLabel') editLabel(menu.id);
+		else if (action === 'merge') mergeSelection();
 		else if (action === 'deleteAll') ondelete([...selectedIds]);
 		else onmenu(action, menu.id, menu.day);
 		closeMenu();
@@ -711,49 +800,130 @@
 	const shade = (seg: BackgroundSegment) =>
 		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 
+	/** Mark Busy and Mark Non-preferred, leaving out whichever every target already is. */
+	const tierActions = $derived.by(() => {
+		if (!menu || !windowActions) return [];
+		const targets = new Set(menuTargets());
+		const tiers = items.filter((i) => targets.has(i.id)).map((i) => i.tier);
+		const all = (t: Tier) => tiers.length > 0 && tiers.every((x) => x === t);
+		const n = targets.size;
+		const what = n > 1 ? ` ${n} ${noun}s` : '';
+		return [
+			...(all('busy')
+				? []
+				: [
+						{
+							action: 'markBusy' as const,
+							icon: Ban,
+							label: `Mark${what} Busy`,
+							disabled: null,
+							group: 'top' as const,
+							swatch: busyFill(2)
+						}
+					]),
+			...(all('nonPreferred')
+				? []
+				: [
+						{
+							action: 'markNonPreferred' as const,
+							icon: TriangleAlert,
+							label: `Mark${what} Non-preferred`,
+							disabled: null,
+							group: 'top' as const,
+							swatch: nonPreferredFill(2)
+						}
+					])
+		];
+	});
+
+	/** The one color every menu target shares, if they do. */
+	const menuColor = $derived.by(() => {
+		if (!menu) return null;
+		const targets = new Set(menuTargets());
+		const colors = new Set(items.filter((i) => targets.has(i.id)).map((i) => i.color));
+		return colors.size === 1 ? [...colors][0] : null;
+	});
+
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
-	const menuActions = $derived.by(() => {
+	interface MenuEntry {
+		action: MenuChoice;
+		icon: typeof Trash2;
+		label: string;
+		disabled: string | null;
+		/** 'top' holds what a Window is (tier, Label, color); a line divides it from the rest. */
+		group: 'top' | 'rest';
+		/** A fill shown at the right, previewing what the action looks like. */
+		swatch?: string;
+	}
+
+	const menuActions = $derived.by((): MenuEntry[] => {
 		if (!menu) return [];
 		if (menu.multi) {
 			const n = selectedIds.length;
 			return [
+				...tierActions,
 				{
-					action: 'merge' as const,
+					action: 'merge',
 					icon: Combine,
 					label: `Merge ${n} ${noun}s`,
-					disabled: mergeReason
+					disabled: mergeReason,
+					group: 'rest'
 				},
 				{
-					action: 'deleteAll' as const,
+					action: 'deleteAll',
 					icon: Trash2,
 					label: `Delete ${n} ${noun}s`,
-					disabled: null
+					disabled: null,
+					group: 'rest'
 				}
 			];
 		}
 		const day = DAY_SHORT[menu.day];
 		return [
+			...tierActions,
+			...(windowActions
+				? [
+						{
+							action: 'editLabel' as const,
+							icon: Tag,
+							label: menuItem?.title ? 'Edit label' : 'Add label',
+							disabled: null,
+							group: 'top' as const
+						}
+					]
+				: []),
 			...(multiDay
 				? [
-						{ action: 'detach' as const, icon: Scissors, label: `Detach ${day}`, disabled: null },
+						{
+							action: 'detach' as const,
+							icon: Scissors,
+							label: `Detach ${day}`,
+							disabled: null,
+							group: 'rest' as const
+						},
 						{
 							action: 'split' as const,
 							icon: SplitSquareVertical,
 							label: 'Split all days',
-							disabled: null
+							disabled: null,
+							group: 'rest' as const
 						},
 						{
 							action: 'deleteDay' as const,
 							icon: CalendarMinus,
 							label: `Delete ${day} only`,
-							disabled: null
+							disabled: null,
+							group: 'rest' as const
 						}
 					]
 				: []),
-			{ action: 'delete' as const, icon: Trash2, label: `Delete ${noun}`, disabled: null }
+			{ action: 'delete', icon: Trash2, label: `Delete ${noun}`, disabled: null, group: 'rest' }
 		];
 	});
+
+	const topActions = $derived(menuActions.filter((a) => a.group === 'top'));
+	const restActions = $derived(menuActions.filter((a) => a.group === 'rest'));
 </script>
 
 <svelte:window
@@ -814,6 +984,7 @@
 					onpointercancel={() => (drag = null)}
 					onpointerleave={() => (tip = null)}
 					{oncontextmenu}
+					{ondblclick}
 				>
 					{#each DAYS as d (d)}
 						<div class="row" style:top="{d * ROW_H}px" style:height="{ROW_H}px"></div>
@@ -834,16 +1005,18 @@
 						{/each}
 					{/if}
 
-					{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
+					{#each overlay as o (o.key)}
 						<div
-							class="outline"
-							style:top="{block.startDay * ROW_H}px"
-							style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
-							style:left="{pct(block.start)}%"
-							style:width="{pct(block.end) - pct(block.start)}%"
-							style:border-color={PROTECTED_COLOR}
-							style:background-color="color-mix(in srgb, {PROTECTED_COLOR} 10%, transparent)"
-						></div>
+							class="overlay"
+							class:busy={o.tier === 'busy'}
+							style:--c={o.color}
+							style:top="{o.startDay * ROW_H + PAD}px"
+							style:height="{(o.endDay - o.startDay + 1) * ROW_H - 2 * PAD}px"
+							style:left="{pct(o.start)}%"
+							style:width="{pct(o.end) - pct(o.start)}%"
+						>
+							<span>{o.name}</span>
+						</div>
 					{/each}
 
 					{#each shown as item (item.id)}
@@ -851,6 +1024,7 @@
 						{@const isSelected = selected.has(item.id) && !item.look}
 						<div
 							class="item {variant}"
+							class:busy={item.tier === 'busy'}
 							class:selected={isSelected || item.look === 'copy'}
 							class:cornered={isSelected && editable && selectedIds.length === 1}
 							class:copying={item.look === 'copy'}
@@ -860,11 +1034,8 @@
 							class:conflict={!!item.conflict}
 							class:non-preferred-conflict={item.conflict === 'nonPreferred'}
 							class:muted={item.muted}
-							class:dashed={item.dashed}
 							data-item={item.id}
 							style:--c={item.color}
-							class:tiered={item.tier && !item.dashed}
-							style:--fill={item.tier ? tierFill(item.tier) : undefined}
 							style:--fg={variant === 'session' ? textOn(item.color) : undefined}
 							style:left="{pct(item.start)}%"
 							style:width="{pct(item.end) - pct(item.start)}%"
@@ -872,8 +1043,31 @@
 							style:height="{box.height}px"
 							style:z-index={stack.get(item.id) ?? 2}
 						>
+							{#if editingId === item.id}
+								<input
+									class="label-input"
+									aria-label="{noun} label"
+									placeholder="Label"
+									bind:value={editingText}
+									onpointerdown={(e) => e.stopPropagation()}
+									ondblclick={(e) => e.stopPropagation()}
+									onkeydown={(e) => {
+										e.stopPropagation();
+										if (e.key === 'Enter') commitLabel();
+										else if (e.key === 'Escape') editingId = null;
+									}}
+									onblur={commitLabel}
+									{@attach focusOnMount}
+								/>
+							{/if}
 							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
 								<div class="label">
+									{#if item.tier === 'busy'}<span class="tier-icon" title="Busy"
+											><Ban size={12} /></span
+										>{:else if item.tier === 'nonPreferred'}<span
+											class="tier-icon"
+											title="Non-preferred"><TriangleAlert size={12} /></span
+										>{/if}
 									{#if item.conflict}<TriangleAlert size={12} />{/if}
 									{#each item.icons ?? [] as icon, i (i)}<PropertyIcon
 											name={icon}
@@ -933,7 +1127,7 @@
 	</div>
 
 	{#if view}
-		<MiniMap {view} {background} {outlines} {items} {variant} onview={(v) => (view = v)} />
+		<MiniMap {view} {background} {items} {variant} onview={(v) => (view = v)} />
 	{/if}
 
 	{#if menu}
@@ -945,7 +1139,7 @@
 			tabindex="-1"
 			onpointerleave={() => (menuHover = null)}
 		>
-			{#each menuActions as a (a.action)}
+			{#snippet entry(a: MenuEntry)}
 				<button
 					role="menuitem"
 					class:danger={a.action === 'delete' || a.action === 'deleteAll'}
@@ -957,9 +1151,29 @@
 				>
 					<a.icon size={14} />
 					{a.label}
+					{#if a.swatch}<span class="tier-swatch end" style:background={a.swatch}></span>{/if}
 				</button>
 				{#if a.disabled}<div class="why">{a.disabled}</div>{/if}
-			{/each}
+			{/snippet}
+			{#each topActions as a (a.action)}{@render entry(a)}{/each}
+			{#if windowActions}
+				<div class="swatches" role="group" aria-label="Color">
+					{#each PALETTE as c (c)}
+						<button
+							class="swatch"
+							class:on={c === menuColor}
+							style:background={c}
+							aria-label="Color {c}"
+							title="Color"
+							onpointerenter={() => (colorHover = c)}
+							onpointerleave={() => (colorHover = null)}
+							onclick={() => pickColor(c)}
+						></button>
+					{/each}
+				</div>
+			{/if}
+			{#if (topActions.length || windowActions) && restActions.length}<hr />{/if}
+			{#each restActions as a (a.action)}{@render entry(a)}{/each}
 		</div>
 	{/if}
 
@@ -1077,6 +1291,36 @@
 		pointer-events: none;
 		opacity: 0.9;
 	}
+	/* Another Schedule's Window: faint, dashed and untouchable, named at the bottom so this Schedule's Windows can sit on top. */
+	.overlay {
+		position: absolute;
+		box-sizing: border-box;
+		pointer-events: none;
+		z-index: 1;
+		display: flex;
+		align-items: flex-end;
+		overflow: hidden;
+		border: 1px dashed color-mix(in srgb, var(--c) 55%, white);
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--c) 8%, white);
+		font-size: 11px;
+		color: color-mix(in srgb, var(--c) 45%, #6b7079);
+		opacity: 0.85;
+	}
+	.overlay.busy {
+		background: repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--c) 11%, white) 0 6px,
+			color-mix(in srgb, var(--c) 4%, white) 6px 12px
+		);
+	}
+	.overlay span {
+		padding: 1px 5px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		opacity: 0.85;
+	}
 	.item {
 		position: absolute;
 		box-sizing: border-box;
@@ -1101,13 +1345,25 @@
 		border-left: 4px solid var(--c);
 		color: #1f2328;
 	}
-	.item.window.tiered {
-		background: var(--fill);
-		border-left-color: var(--c);
+	/* Busy Windows are striped in their own color, everywhere they're drawn. */
+	.item.window.busy {
+		background: repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--c) 34%, white) 0 6px,
+			color-mix(in srgb, var(--c) 16%, white) 6px 12px
+		);
 	}
-	.item.window.dashed {
-		background: color-mix(in srgb, var(--c) 10%, white);
-		border: 2px dashed var(--c);
+	.label-input {
+		position: absolute;
+		inset: 2px 2px auto 2px;
+		z-index: 4;
+		font: inherit;
+		font-weight: 600;
+		padding: 2px 4px;
+		border: 1px solid var(--c);
+		border-radius: 4px;
+		background: white;
+		min-width: 60px;
 	}
 	/* A Session is its Provider's color through and through. */
 	.item.session {
@@ -1196,7 +1452,7 @@
 		align-items: center;
 		white-space: nowrap;
 	}
-	.label span {
+	.label span:not(.tier-swatch) {
 		opacity: 0.75;
 	}
 	/* Icons keep their size however narrow the block. */
@@ -1402,6 +1658,50 @@
 	}
 	.menu .danger {
 		color: #c62a2f;
+	}
+	.menu .swatches {
+		display: grid;
+		grid-template-columns: repeat(6, 22px);
+		gap: 5px;
+		padding: 4px 10px 6px;
+	}
+	.menu hr {
+		border: none;
+		border-top: 1px solid var(--line);
+		margin: 4px 0;
+	}
+	.tier-icon {
+		display: inline-flex;
+		flex: none;
+		color: color-mix(in srgb, var(--c) 70%, black);
+	}
+	.tier-swatch {
+		display: inline-block;
+		flex: none;
+		width: 11px;
+		height: 11px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+		vertical-align: -1px;
+	}
+	.tier-swatch.end {
+		margin-left: auto;
+		width: 14px;
+		height: 14px;
+	}
+	.menu .swatch {
+		width: 22px;
+		height: 22px;
+		padding: 0;
+		border-radius: 5px;
+	}
+	.menu .swatch:hover {
+		outline: 2px solid #1f2328;
+		outline-offset: 1px;
+	}
+	.menu .swatch.on {
+		outline: 2px solid #1f2328;
+		outline-offset: 1px;
 	}
 	.tip {
 		position: fixed;

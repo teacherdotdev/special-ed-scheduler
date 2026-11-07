@@ -80,3 +80,26 @@ describe('studentLines', () => {
 		expect(lines.map(formatStudentLine)).toEqual(['Ava Lopez · 4th · Mrs. Smith · EL', 'Cal']);
 	});
 });
+
+describe('studentLines with other names', () => {
+	it('uses what each Student goes by, such as initials', () => {
+		const session: Session = {
+			id: 'x',
+			startDay: 0,
+			endDay: 0,
+			start: 0,
+			end: 30,
+			title: '',
+			notes: '',
+			studentIds: ['a', 'gone'],
+			providerIds: []
+		};
+		const lines = studentLines(
+			session,
+			[{ id: 'a', name: 'Ava Brooks', values: {} }],
+			[],
+			new Map([['a', 'AB']])
+		);
+		expect(lines).toEqual([{ name: 'AB', details: [] }]);
+	});
+});

@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Ban, CircleAlert, ShieldCheck, Trash2, TriangleAlert } from '@lucide/svelte';
-	import type { Component } from 'svelte';
+	import { Ban, ChevronDown, Eye, Trash2, TriangleAlert } from '@lucide/svelte';
 	import {
 		audienceMembers,
 		duplicateProperties,
@@ -10,16 +9,21 @@
 		mergeConditions,
 		propertyName
 	} from '$lib/domain/audience';
-	import { scheduleColor } from '$lib/domain/palette';
+	import { nextColor, windowColors } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
-	import type { Day, ScheduleKind, Window } from '$lib/domain/types';
+	import type { Day, Tier, Window } from '$lib/domain/types';
+	import ColorPicker from '$lib/components/ColorPicker.svelte';
 	import ConditionsEditor from '$lib/components/ConditionsEditor.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import Popover from '$lib/components/Popover.svelte';
+	import { windowName } from '$lib/domain/freeTime';
+	import { coversDay } from '$lib/domain/spans';
 	import TimeGrid, {
 		type GridRect,
 		type MenuAction,
+		type OverlayBlock,
 		type RectChange
 	} from '$lib/components/TimeGrid.svelte';
 	import { handleGridKeys } from '$lib/components/shortcuts';
@@ -33,28 +37,96 @@
 	let confirmingDelete = $state(false);
 	let grid: ReturnType<typeof TimeGrid> | undefined = $state();
 
-	const KINDS: { kind: ScheduleKind; label: string; icon: Component }[] = [
-		{ kind: 'busy', label: 'Busy', icon: Ban },
-		{ kind: 'nonPreferred', label: 'Non-preferred', icon: CircleAlert },
-		{ kind: 'protected', label: 'Protected Time', icon: ShieldCheck }
-	];
-
-	const KIND_HELP: Record<ScheduleKind, string> = {
-		busy: 'These Students can’t be seen in the marked time.',
-		nonPreferred:
-			'These Students could be seen in the marked time, but would rather not be. Booking there is a Non-preferred Conflict.',
-		protected: 'The marked time stays free for these Students over every other Schedule.'
-	};
-
-	/** Every Window is drawn as its Schedule's kind. */
+	/** Each Window in its own color and tier, under its Label. */
 	const items = $derived(
 		(schedule?.windows ?? []).map((w) => ({
 			...w,
-			color: scheduleColor(schedule!),
-			tier: schedule!.kind === 'protected' ? undefined : schedule!.kind,
-			dashed: schedule!.kind === 'protected'
+			title: w.label || undefined
 		}))
 	);
+
+	/** Other Schedules shown faded behind this one's Windows, for reference while drawing. */
+	const others = $derived(store.data.schedules.filter((s) => s.id !== schedule?.id));
+	const showingIds = $derived(
+		(schedule ? (editorUi.showing[schedule.id] ?? []) : []).filter((id) =>
+			others.some((o) => o.id === id)
+		)
+	);
+	let showingOpen = $state(false);
+
+	function toggleShowing(id: string) {
+		if (!schedule) return;
+		editorUi.showing[schedule.id] = showingIds.includes(id)
+			? showingIds.filter((x) => x !== id)
+			: [...showingIds, id];
+	}
+
+	const shownSchedules = $derived(others.filter((o) => showingIds.includes(o.id)));
+	const overlay = $derived<OverlayBlock[]>(
+		shownSchedules.flatMap((o) =>
+			o.windows.map((w) => ({
+				key: `${o.id}-${w.id}`,
+				startDay: w.startDay,
+				endDay: w.endDay,
+				start: w.start,
+				end: w.end,
+				color: w.color,
+				tier: w.tier,
+				name: w.label.trim() ? `${w.label.trim()} · ${o.name}` : o.name || 'Untitled schedule'
+			}))
+		)
+	);
+
+	/** Hovering empty grid names the other Schedules' Windows there. */
+	function overlayTooltip(day: Day, minute: number): string[] | null {
+		const lines = shownSchedules.flatMap((o) =>
+			o.windows
+				.filter((w) => coversDay(w, day) && w.start <= minute && minute < w.end)
+				.map(
+					(w) =>
+						`${windowName(w, o)}${w.label.trim() ? ` (${o.name})` : ''}: ${w.tier === 'busy' ? 'Busy' : 'Non-preferred'}`
+				)
+		);
+		return lines.length ? lines : null;
+	}
+
+	/**
+	 * What new Windows are drawn as, remembered for each Schedule. A Schedule
+	 * starts on Busy, in its most-used color or else one no other Schedule uses.
+	 */
+	const drawAs = $derived.by(() => {
+		if (!schedule) return { tier: 'busy' as Tier, color: nextColor([]) };
+		const saved = editorUi.drawAs[schedule.id];
+		// New Windows are Busy; right-click one to make it Non-preferred.
+		if (saved) return { ...saved, tier: 'busy' as Tier };
+		const own = windowColors(schedule.windows)[0];
+		const others = store.data.schedules
+			.filter((s) => s.id !== schedule.id)
+			.flatMap((s) => windowColors(s.windows));
+		return { tier: 'busy' as Tier, color: own ?? nextColor(others) };
+	});
+
+	function setDrawAs(patch: Partial<{ tier: Tier; color: string }>) {
+		if (schedule) editorUi.drawAs[schedule.id] = { ...drawAs, ...patch };
+	}
+
+	/** The one color every selected Window shares, or null when they differ. */
+	const selectedColor = $derived.by(() => {
+		const colors = new Set(
+			(schedule?.windows ?? []).filter((w) => selectedIds.includes(w.id)).map((w) => w.color)
+		);
+		return colors.size === 1 ? [...colors][0] : null;
+	});
+
+	function updateWindows(ids: string[], patch: Partial<Window>) {
+		setWindows(schedule!.windows.map((w) => (ids.includes(w.id) ? { ...w, ...patch } : w)));
+	}
+
+	const windowActions = {
+		ontier: (ids: string[], tier: Tier) => updateWindows(ids, { tier }),
+		oncolor: (ids: string[], color: string) => updateWindows(ids, { color }),
+		onlabel: (id: string, label: string) => updateWindows([id], { label })
+	};
 
 	function setWindows(windows: Window[]) {
 		if (schedule) store.setWindows(schedule.id, windows);
@@ -62,12 +134,24 @@
 
 	function oncreate(rect: GridRect) {
 		const id = newId();
-		setWindows([...schedule!.windows, { id, ...rect }]);
+		// Pin the starting color, so drawing in it doesn't make another one "unused".
+		if (!editorUi.drawAs[schedule!.id]) setDrawAs({});
+		setWindows([...schedule!.windows, { id, ...rect, ...drawAs, label: '' }]);
 		selectedIds = [id];
 	}
 
 	function onduplicate(copies: RectChange[]) {
-		const added = copies.map((c) => ({ ...c.rect, id: newId() }));
+		const byId = new Map(schedule!.windows.map((w) => [w.id, w]));
+		const added = copies.map((c) => {
+			const source = byId.get(c.id);
+			return {
+				tier: source?.tier ?? drawAs.tier,
+				color: source?.color ?? drawAs.color,
+				label: source?.label ?? '',
+				...c.rect,
+				id: newId()
+			};
+		});
 		setWindows([...schedule!.windows, ...added]);
 		selectedIds = added.map((w) => w.id);
 	}
@@ -103,11 +187,6 @@
 		selectedIds = [keep];
 	}
 
-	/** Switching keeps the Windows exactly as drawn. */
-	function setKind(kind: ScheduleKind) {
-		store.updateSchedule(schedule!.id, (s) => (s.kind = kind));
-	}
-
 	function setEveryone(everyone: boolean) {
 		store.updateSchedule(schedule!.id, (s) => {
 			s.audience.kind = everyone ? 'everyone' : 'conditions';
@@ -122,9 +201,57 @@
 			setTool: (t) => (editorUi.tool = t),
 			deleteSelected: () => selectedIds.length && ondelete(selectedIds),
 			deselect: () => (selectedIds = []),
+			editSelected: () => selectedIds.length === 1 && grid?.editLabel(selectedIds[0]),
 			selectAll: () => (selectedIds = schedule.windows.map((w) => w.id))
 		})}
 />
+
+{#snippet selectionActions()}
+	<button onclick={() => windowActions.ontier(selectedIds, 'busy')}><Ban size={14} /> Busy</button>
+	<button onclick={() => windowActions.ontier(selectedIds, 'nonPreferred')}>
+		<TriangleAlert size={14} /> Non-preferred
+	</button>
+	<ColorPicker
+		value={selectedColor}
+		label="Color for the selected Windows"
+		onpick={(color) => windowActions.oncolor(selectedIds, color)}
+	/>
+{/snippet}
+
+{#snippet showOthers()}
+	<Popover bind:open={showingOpen} align="right" minWidth={240}>
+		{#snippet trigger({ toggle })}
+			<button
+				class="show-others"
+				class:on={showingIds.length > 0}
+				title="Show other Schedules behind this one"
+				onclick={toggle}
+			>
+				<Eye size={14} />
+				{showingIds.length ? `Showing ${showingIds.length}` : 'Show other Schedules'}
+				<ChevronDown size={14} />
+			</button>
+		{/snippet}
+		{#snippet children()}
+			<div class="others">
+				<p class="muted">
+					Shown faded behind this Schedule, to draw around. They can’t be edited here.
+				</p>
+				{#each others as o (o.id)}
+					<label>
+						<input
+							type="checkbox"
+							checked={showingIds.includes(o.id)}
+							onchange={() => toggleShowing(o.id)}
+						/>
+						<span class="dot" style:background={windowColors(o.windows)[0] ?? '#ccc'}></span>
+						{o.name || 'Untitled schedule'}
+					</label>
+				{/each}
+			</div>
+		{/snippet}
+	</Popover>
+{/snippet}
 
 {#if !schedule}
 	<div class="page">
@@ -145,28 +272,10 @@
 			/>
 
 			<section>
-				<h3>Kind</h3>
-				{#each KINDS as k (k.kind)}
-					<div class="kind">
-						<label class="radio">
-							<input
-								type="radio"
-								name="kind"
-								checked={schedule.kind === k.kind}
-								onchange={() => setKind(k.kind)}
-							/>
-							<k.icon size={15} />
-							{k.label}
-						</label>
-						{#if k.kind === 'protected'}
-							<InfoTip
-								label="What is Protected Time?"
-								text="Protected Time keeps its marked time free for its own Students no matter which other Schedules cover it, like punching a hole through their Schedules. It doesn’t free the time for other Students they’re grouped with, and never frees time already taken by a Session."
-							/>
-						{/if}
-					</div>
-				{/each}
-				<p class="muted help">{KIND_HELP[schedule.kind]}</p>
+				<h3>Windows</h3>
+				<p class="muted help">
+					Right-click a Window to mark it Busy or Non-preferred, or label it.
+				</p>
 			</section>
 
 			<section>
@@ -252,12 +361,15 @@
 					onmerge: () => grid?.mergeSelection(),
 					onmergehover: (on) => grid?.previewMerge(on),
 					ondelete: () => ondelete(selectedIds),
-					onclear: () => (selectedIds = [])
+					onclear: () => (selectedIds = []),
+					actions: selectionActions
 				}}
+				end={others.length ? showOthers : undefined}
 			/>
 			<div class="scroll">
 				<TimeGrid
 					bind:this={grid}
+					bind:view={editorUi.view}
 					{items}
 					tool={editorUi.tool}
 					{selectedIds}
@@ -271,6 +383,9 @@
 					{onduplicate}
 					{ondelete}
 					{onmerge}
+					{windowActions}
+					{overlay}
+					tooltip={overlay.length ? overlayTooltip : undefined}
 				/>
 			</div>
 		</div>
@@ -331,14 +446,54 @@
 		color: var(--muted);
 		margin: 0 0 8px;
 	}
-	.kind {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-	}
 	.help {
 		font-size: 12px;
 		margin: 6px 0 0;
+	}
+	.help :global(svg) {
+		vertical-align: -2px;
+	}
+	.show-others {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 13px;
+		white-space: nowrap;
+	}
+	.show-others.on {
+		color: var(--accent-strong);
+		background: var(--accent-soft);
+		border-color: transparent;
+	}
+	.others {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 4px;
+		max-height: 320px;
+		overflow: auto;
+	}
+	.others p {
+		margin: 0 4px 6px;
+		font-size: 12px;
+	}
+	.others label {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 5px 6px;
+		border-radius: 5px;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.others label:hover {
+		background: var(--surface-2);
+	}
+	.others .dot {
+		width: 10px;
+		height: 10px;
+		border-radius: 3px;
+		flex: none;
 	}
 	.radio {
 		display: flex;

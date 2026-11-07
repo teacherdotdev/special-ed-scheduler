@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0007
+---
+
 # Protected Time frees only its own Students
 
 Protected Time used to free its time for every Student selected with its Students: if Iris had Protected Time at 10:00, the Planner showed 10:00 as free for the whole group, and a Session there was no Conflict for anyone, even a Student who was at recess. An SLP reviewing the tool said this is wrong. Protecting Iris's speech block says nothing about whether Lena is free at 10:00, so freeing it for Lena hides real Conflicts.

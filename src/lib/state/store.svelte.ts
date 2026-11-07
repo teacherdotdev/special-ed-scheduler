@@ -1,5 +1,5 @@
 import { normalizeText, removePropertyFromAudience } from '$lib/domain/audience';
-import { migrateData } from '$lib/domain/migrate';
+import { migrateData, protectedScheduleNames } from '$lib/domain/migrate';
 import {
 	deleteOption,
 	hasOptions,
@@ -7,7 +7,6 @@ import {
 	newProperty,
 	withOption
 } from '$lib/domain/options';
-import { nextColor } from '$lib/domain/palette';
 import { findProviderByName, newProvider } from '$lib/domain/providers';
 import { applySpreadsheet, type Mapping, type Table } from '$lib/domain/spreadsheet';
 import { applyImport, type ExportChoice, type TransferFile } from '$lib/domain/transfer';
@@ -16,6 +15,7 @@ import type {
 	Property,
 	PropertyType,
 	PropertyValue,
+	MinutesPeriod,
 	Provider,
 	Schedule,
 	Session,
@@ -48,17 +48,21 @@ function emptyData(): AppData {
 	};
 }
 
-function load(): AppData {
+/** The saved data, and the names of any Protected Time Schedules migrating it dropped (ADR 0007). */
+function load(): { data: AppData; dropped: string[] } {
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
 		if (raw) {
-			return migrateData(JSON.parse(raw) as AppData);
+			const parsed = JSON.parse(raw) as AppData;
+			return { data: migrateData(parsed), dropped: protectedScheduleNames(parsed.schedules) };
 		}
 	} catch {
 		// Unreadable or blocked storage: start fresh.
 	}
-	return emptyData();
+	return { data: emptyData(), dropped: [] };
 }
+
+const loaded = load();
 
 function loadHistory(): History {
 	try {
@@ -84,9 +88,18 @@ const restore = (snapshot: string): AppData => migrateData(JSON.parse(snapshot))
  * undo history, so a refresh loses neither.
  */
 class Store {
-	data = $state<AppData>(load());
+	data = $state<AppData>(loaded.data);
+	/**
+	 * Protected Time Schedules dropped from the saved data on this load, for a
+	 * one-time notice. The migrated data is saved right away so it shows once.
+	 */
+	droppedProtected = $state<string[]>(loaded.dropped);
 	#past = $state<string[]>(initialHistory.past);
 	#future = $state<string[]>(initialHistory.future);
+
+	constructor() {
+		if (loaded.dropped.length) this.#save();
+	}
 
 	get canUndo() {
 		return this.#past.length > 0;
@@ -227,12 +240,51 @@ class Store {
 		return true;
 	}
 
-	/** Removes the Provider from their Sessions; the Sessions themselves are kept. */
+	/**
+	 * Removes the Provider from their Sessions; the Sessions themselves are kept.
+	 * Their Required Minutes and Marked Scheduled go with them.
+	 */
 	deleteProvider(id: string) {
 		this.change((d) => {
 			d.providers = d.providers.filter((p) => p.id !== id);
 			for (const s of d.sessions) s.providerIds = s.providerIds.filter((x) => x !== id);
 			if (d.meId === id) d.meId = null;
+		});
+	}
+
+	// Required Minutes (ADR 0008)
+
+	/** Shows a Minutes column for the Provider on the Caseload, entered per week to start with. */
+	addMinutesColumn(providerId: string) {
+		this.updateProvider(providerId, (p) => (p.minutesPeriod ??= 'week'));
+	}
+
+	/** Minutes are kept as entered, so switching reads the same numbers in the other period. */
+	setMinutesPeriod(providerId: string, period: MinutesPeriod) {
+		this.updateProvider(providerId, (p) => (p.minutesPeriod = period));
+	}
+
+	/** Removing a Provider's Minutes column clears their Required Minutes and Marked Scheduled. */
+	removeMinutesColumn(providerId: string) {
+		this.updateProvider(providerId, (p) => {
+			p.minutesPeriod = null;
+			p.requiredMinutes = {};
+			p.markedScheduled = [];
+		});
+	}
+
+	setRequiredMinutes(providerId: string, studentId: string, minutes: number | undefined) {
+		this.updateProvider(providerId, (p) => {
+			if (minutes && minutes > 0) p.requiredMinutes[studentId] = Math.round(minutes);
+			else delete p.requiredMinutes[studentId];
+		});
+	}
+
+	/** Marks or clears Marked Scheduled for some Students with one Provider, as one step. */
+	setMarkedScheduled(providerId: string, studentIds: string[], marked: boolean) {
+		this.updateProvider(providerId, (p) => {
+			const rest = p.markedScheduled.filter((id) => !studentIds.includes(id));
+			p.markedScheduled = marked ? [...rest, ...studentIds] : rest;
 		});
 	}
 
@@ -336,6 +388,10 @@ class Store {
 		this.change((d) => {
 			d.students = d.students.filter((s) => s.id !== id);
 			for (const s of d.sessions) s.studentIds = s.studentIds.filter((x) => x !== id);
+			for (const p of d.providers) {
+				delete p.requiredMinutes[id];
+				p.markedScheduled = p.markedScheduled.filter((x) => x !== id);
+			}
 		});
 	}
 
@@ -347,8 +403,6 @@ class Store {
 			d.schedules.push({
 				id,
 				name: 'Untitled schedule',
-				color: nextColor(d.schedules.map((s) => s.color)),
-				kind: 'busy',
 				audience: { kind: 'conditions', conditions: [] },
 				windows: []
 			})

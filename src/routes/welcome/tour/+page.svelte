@@ -32,7 +32,7 @@
 	}
 </script>
 
-<svelte:head><title>Get started · Service Scheduler</title></svelte:head>
+<svelte:head><title>Get started · Pullout Planner</title></svelte:head>
 
 <svelte:window
 	onkeydown={(e) => {

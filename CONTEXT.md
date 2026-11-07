@@ -1,4 +1,4 @@
-# Service Scheduler
+# Pullout Planner
 
 A tool for school service providers (e.g. speech-language pathologists) to layer the many weekly schedules that constrain their students and find the time those students have free in common for services.
 
@@ -37,23 +37,23 @@ _Avoid_: Tag, choice, badge
 ### Schedules
 
 **Schedule**:
-A named weekly layer of time that applies to some Students. It is one of three kinds: Busy (its Windows mark when they can't be seen, e.g. Recess, Outside School Hours), Non-preferred, or Protected Time. Every Window in a Schedule is of its Schedule's kind.
+A named weekly layer of time that applies to some Students, made of Windows that are each Busy or Non-preferred (e.g. "Specials", where PE is Busy and Library is Non-preferred).
 _Avoid_: Calendar, layer, Allow Schedule, Deny Schedule, blocking schedule
 
-**Protected Time**:
-The kind of Schedule whose marked time stays free for its own Students, whether other Schedules mark it Busy or Non-preferred (e.g. a speech block that must never be lost to an assembly). It frees time only for the Students it applies to, never for others they're grouped with, and never frees time taken by Sessions.
-_Avoid_: Override, Allow Schedule, exception, opening
-
 **Window**:
-One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Windows in the same Schedule may overlap; overlapping time counts once.
+One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Each Window is Busy or Non-preferred, has its own colour, and may have a Label. Colour is only for telling Windows apart; it doesn't change what the time means. Windows in the same Schedule may overlap; overlapping time counts once, as Busy if any of them is.
 _Avoid_: Block, slot, event, span
 
+**Label**:
+The optional name of one Window (e.g. "Art" in "Specials"), the same on all its Linked Days. A Window without one goes by its Schedule's name.
+_Avoid_: Title, name, event name
+
 **Busy**:
-The default kind of Schedule: its Students can't be seen in its marked time.
+The kind of Window whose Students can't be seen in its time (e.g. Recess).
 _Avoid_: Blocked, unavailable, hard
 
 **Non-preferred**:
-The kind of Schedule whose Students could be seen in its marked time, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
+The kind of Window whose Students could be seen in its time, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
 _Avoid_: Warning, soft, preferred-not, avoid
 
 **Linked Days**:
@@ -79,23 +79,39 @@ _Avoid_: Calendar week
 ### Planning
 
 **Free Time**:
-For one Student, the time outside all of their Busy and Non-preferred Schedules, plus their Protected Time, less their Sessions. Overlapping Schedules make a Student no more Busy than one.
+For one Student, the time outside all of their Schedules' Windows, less their Sessions. Overlapping Windows make a Student no more Busy than one.
 _Avoid_: Open time, availability
 
 **Common Free Time**:
-The time that is Free Time for every Student in a selected group. One Student's Protected Time doesn't make it free for the others.
+The time that is Free Time for every Student in a selected group.
 _Avoid_: Overlap, shared availability
 
 **Session**:
 A booked time on one or more Linked Days of the Template Week in which one or more Providers serve a group of Students. A Session is kept even if all of its Students or Providers are removed.
 _Avoid_: Event, appointment, meeting
 
+**Required Minutes**:
+How many minutes one Provider must serve one Student, e.g. from their IEP. Each Provider enters theirs all per week or all per month; a month counts as 4 weeks, since the Template Week repeats. Unlike a Property, they belong to one Provider, so they can't be used in a Condition.
+_Avoid_: Service minutes, mandated minutes, goal
+
+**Scheduled Minutes**:
+How many minutes of one Provider's Sessions a Student is in each Template Week: each Session's length times its Linked Days, with time the Student's own Sessions overlap counted once. A group Session counts in full for each of its Students, and a Session with a Conflict still counts.
+_Avoid_: Served minutes, booked minutes
+
+**Fully Scheduled**:
+A Student whose Scheduled Minutes with a Provider reach their Required Minutes. Going over still counts, but is flagged.
+_Avoid_: Done, complete, met
+
+**Marked Scheduled**:
+A Student the Provider has said needs nothing more from them, whatever their minutes (e.g. consult only, or served elsewhere). It belongs to one Provider and lasts until that Provider clears it. With Fully Scheduled Students, they make up a Provider's scheduled Students; everyone else is still unscheduled.
+_Avoid_: Done, hidden, archived, excused
+
 **Conflict**:
-A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. It's a Busy Conflict if any of that time is Busy or another Session, and otherwise a Non-preferred Conflict. A Student's Protected Time keeps only that Student's Schedules from making a Conflict. Conflicts are allowed and flagged, not prevented.
+A Session that overlaps time that isn't Free Time for one of its Students, or that overlaps another Session of one of its Providers. It's a Busy Conflict if any of that time is Busy or another Session, and otherwise a Non-preferred Conflict. Conflicts are allowed and flagged, not prevented.
 _Avoid_: Error, clash, soft conflict, warning
 
 **Planner**:
-The screen where you pick a Provider to plan for, select Students, see how many of them are Busy or Non-preferred at each time, and book Sessions into Common Free Time.
+The screen where you pick a Provider to plan for, select Students (unscheduled ones first), see how many of them are Busy or Non-preferred at each time, and book Sessions into Common Free Time while tracking each Student's Scheduled Minutes against their Required Minutes.
 _Avoid_: Layout page, scheduling page
 
 ### Sharing

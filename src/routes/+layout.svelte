@@ -14,6 +14,7 @@
 	import GettingStarted from '$lib/components/GettingStarted.svelte';
 	import HelpDialog from '$lib/components/HelpDialog.svelte';
 	import ImportDialog from '$lib/components/ImportDialog.svelte';
+	import DroppedProtectedTime from '$lib/components/DroppedProtectedTime.svelte';
 	import SpreadsheetDialog from '$lib/components/SpreadsheetDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import NamePrompt from '$lib/components/NamePrompt.svelte';
@@ -22,6 +23,10 @@
 	import { importer } from '$lib/state/importer.svelte';
 	import { onboarding } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
+	import { loadAnalytics } from '$lib/analytics';
+	import { onMount } from 'svelte';
+
+	onMount(loadAnalytics);
 
 	let { children } = $props();
 
@@ -82,7 +87,7 @@
 </script>
 
 <svelte:head>
-	<title>{crumbs.at(-1) ? `${crumbs.at(-1)!.label} · ` : ''}Service Scheduler</title>
+	<title>{crumbs.at(-1) ? `${crumbs.at(-1)!.label} · ` : ''}Pullout Planner</title>
 </svelte:head>
 
 <!-- The welcome pages stand on their own, without the app around them. -->
@@ -103,7 +108,7 @@
 	>
 		<a class="item brand" href="/caseload" onclick={collapseNow}>
 			<span class="glyph"><img src="/favicon.svg" alt="" width="28" height="28" /></span>
-			<span class="label">Service Scheduler</span>
+			<span class="label">Pullout Planner</span>
 		</a>
 		{#each links as { href, label, icon: Icon } (href)}
 			<a
@@ -197,7 +202,7 @@
 
 {#if dragDepth > 0}
 	<div class="dropzone">
-		<div><FileUp size={28} /> Drop a Service Scheduler file or a Spreadsheet to import it</div>
+		<div><FileUp size={28} /> Drop a Pullout Planner file or a Spreadsheet to import it</div>
 	</div>
 {/if}
 
@@ -205,6 +210,7 @@
 	<ImportDialog
 		file={importer.pending.file}
 		filename={importer.pending.filename}
+		dropped={importer.pending.dropped}
 		onclose={() => (importer.pending = null)}
 	/>
 {/if}
@@ -233,7 +239,25 @@
 			Everything here now ({summary(store.data)}) will be replaced by
 			<strong>{backup.filename}</strong> ({summary(backup.data)}).
 		</p>
+		{#if backup.dropped.length}
+			<DroppedProtectedTime names={backup.dropped} verb="will be left out" />
+		{/if}
 		<p class="muted">You can undo this right after.</p>
+	</Modal>
+{/if}
+
+{#if store.droppedProtected.length}
+	<Modal
+		title="Protected Time has been removed"
+		confirmLabel="OK"
+		onconfirm={() => (store.droppedProtected = [])}
+		oncancel={() => (store.droppedProtected = [])}
+	>
+		<DroppedProtectedTime names={store.droppedProtected} />
+		<p class="muted">
+			Each Window in a Schedule is now Busy or Non-preferred on its own, with its own color and an
+			optional Label.
+		</p>
 	</Modal>
 {/if}
 

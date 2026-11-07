@@ -7,46 +7,46 @@ export type Span = [number, number];
 
 export const DAY: Span = [8 * 60, 15 * 60];
 
+/** Each sample Window has its own color, as in the Schedule editor. */
 export interface SampleSchedule {
 	name: string;
 	audience: string;
-	color: string;
-	windows: Span[];
+	windows: { span: Span; color: string }[];
 }
 
-import { BUSY_COLOR } from '$lib/domain/palette';
-
 const h = (hour: number, minute = 0) => hour * 60 + minute;
+
+const GREY = '#5b6b82';
+const RECESS = '#30a46c';
+const LUNCH = '#f76b15';
+const SPECIALS = '#6e56cf';
 
 export const SCHOOL: SampleSchedule = {
 	name: 'Outside School Hours',
 	audience: 'Everyone',
-	color: BUSY_COLOR,
 	windows: [
-		[h(8), h(8, 30)],
-		[h(14, 30), h(15)]
+		{ span: [h(8), h(8, 30)], color: GREY },
+		{ span: [h(14, 30), h(15)], color: GREY }
 	]
 };
 
 export const FOURTH: SampleSchedule = {
 	name: '4th Grade Day',
 	audience: 'Grade is 4th',
-	color: BUSY_COLOR,
 	windows: [
-		[h(10), h(10, 30)],
-		[h(11, 30), h(12, 15)],
-		[h(13, 15), h(14)]
+		{ span: [h(10), h(10, 30)], color: RECESS },
+		{ span: [h(11, 30), h(12, 15)], color: LUNCH },
+		{ span: [h(13, 15), h(14)], color: SPECIALS }
 	]
 };
 
 export const FIFTH: SampleSchedule = {
 	name: '5th Grade Day',
 	audience: 'Grade is 5th',
-	color: BUSY_COLOR,
 	windows: [
-		[h(10, 30), h(11)],
-		[h(12), h(12, 30)],
-		[h(14), h(14, 30)]
+		{ span: [h(10, 30), h(11)], color: RECESS },
+		{ span: [h(12), h(12, 30)], color: LUNCH },
+		{ span: [h(14), h(14, 30)], color: SPECIALS }
 	]
 };
 

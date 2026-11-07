@@ -1,9 +1,20 @@
 import { spansOnDay } from './freeTime';
 import { subtract } from './intervals';
 import { defaultIcon, ensureOptions } from './options';
-import { RETIRED_COLORS } from './palette';
+import { RETIRED_COLORS, nextColor } from './palette';
 import { DAYS, GRID_END, GRID_START } from './time';
-import type { AppData, Property, Schedule, Session, Student, Window } from './types';
+import type {
+	AppData,
+	MinutesPeriod,
+	Property,
+	Provider,
+	Schedule,
+	Session,
+	Span,
+	Student,
+	Tier,
+	Window
+} from './types';
 
 /** Select Properties were called Text before; older saves and files still say so. */
 export function migrateProperties(properties: Property[]): Property[] {
@@ -20,44 +31,75 @@ export function migrateProperties(properties: Property[]): Property[] {
 	});
 }
 
-type LegacySchedule = Omit<Schedule, 'kind' | 'windows'> & {
-	kind?: Schedule['kind'];
+type LegacyWindow = Span & { tier?: string; color?: string; label?: string };
+
+type LegacySchedule = Omit<Schedule, 'windows'> & {
+	kind?: string;
 	mode?: string;
 	protected?: boolean;
-	windows: (Window & { tier?: string })[];
+	color?: string;
+	windows: LegacyWindow[];
 };
+
+const isProtected = (s: LegacySchedule) => s.kind === 'protected' || s.protected === true;
+
+/**
+ * The names of Protected Time Schedules in saved data or a file, which
+ * migrating drops (ADR 0007), so the person can be told which went.
+ */
+export function protectedScheduleNames(schedules: unknown): string[] {
+	if (!Array.isArray(schedules)) return [];
+	return (schedules as LegacySchedule[])
+		.filter((s) => s && isProtected(s))
+		.map((s) => s.name || 'Untitled schedule');
+}
+
+const asTier = (t: unknown): Tier | undefined =>
+	t === 'busy' || t === 'nonPreferred' ? t : undefined;
 
 /**
  * Schedules used to be Allow (only the marked time is open) or Deny (the marked
  * time is taken), and before that Availability or Blocking. An Allow Schedule
  * becomes an ordinary Schedule over the rest of the day, so Free Time is
  * unchanged; see ADR 0003. Everyone Audiences used to carry no Conditions.
- * Protected Time was a flag, and for a while each Window had its own tier: a
- * Schedule whose Windows were all Non-preferred becomes Non-preferred.
+ *
+ * Then a Schedule had a kind (Busy, Non-preferred or Protected Time) and one
+ * color. Now each Window has its own tier, color and Label (ADR 0007): a
+ * Schedule's Windows take its kind and color, and Protected Time is dropped.
  */
 export function migrateSchedules(
 	schedules: Schedule[],
 	newId: () => string = () => crypto.randomUUID()
 ): Schedule[] {
-	return (schedules as unknown as LegacySchedule[]).map(({ mode, protected: prot, ...s }) => {
-		const allow = mode === 'allow' || mode === 'availability';
-		const allNonPreferred =
-			s.windows.length > 0 && s.windows.every((w) => w.tier === 'nonPreferred');
-		const kind: Schedule['kind'] =
-			s.kind ?? (allow ? 'busy' : prot ? 'protected' : allNonPreferred ? 'nonPreferred' : 'busy');
-		return {
-			...s,
-			kind,
-			windows: allow ? invertWindows(s.windows, newId) : s.windows.map(({ tier: _, ...w }) => w),
-			color: RETIRED_COLORS[s.color] ?? s.color,
-			audience: { ...s.audience, conditions: s.audience.conditions ?? [] }
-		};
-	});
+	const legacy = schedules as unknown as LegacySchedule[];
+	const used = legacy.flatMap((s) => (s.color ? [s.color] : []));
+	return legacy
+		.filter((s) => !isProtected(s))
+		.map(({ mode, protected: _p, kind, color, ...s }) => {
+			const allow = mode === 'allow' || mode === 'availability';
+			const scheduleColor = color ? (RETIRED_COLORS[color] ?? color) : nextColor(used);
+			const scheduleTier = allow ? 'busy' : asTier(kind);
+			const spans = allow ? invertWindows(s.windows, newId) : s.windows;
+			return {
+				...s,
+				windows: spans.map((w: LegacyWindow): Window => ({
+					id: w.id,
+					startDay: w.startDay,
+					endDay: w.endDay,
+					start: w.start,
+					end: w.end,
+					tier: scheduleTier ?? asTier(w.tier) ?? 'busy',
+					color: w.color ? (RETIRED_COLORS[w.color] ?? w.color) : scheduleColor,
+					label: typeof w.label === 'string' ? w.label : ''
+				})),
+				audience: { ...s.audience, conditions: s.audience.conditions ?? [] }
+			};
+		});
 }
 
 /** The time Windows leave open on each day, as Windows, joining identical times on neighbouring days. */
-export function invertWindows(windows: Window[], newId: () => string): Window[] {
-	const out: Window[] = [];
+export function invertWindows(windows: Span[], newId: () => string): Span[] {
+	const out: Span[] = [];
 	for (const day of DAYS) {
 		for (const [start, end] of subtract([[GRID_START, GRID_END]], spansOnDay(windows, day))) {
 			const prev = out.find((w) => w.start === start && w.end === end && w.endDay === day - 1);
@@ -85,7 +127,10 @@ export function repairSpans(data: AppData, newId: () => string = () => crypto.ra
 			startDay: w.startDay,
 			endDay: w.endDay,
 			start: w.start,
-			end: w.end
+			end: w.end,
+			tier: w.tier,
+			color: w.color,
+			label: w.label
 		}));
 	}
 	data.sessions = data.sessions.map((s): Session => ({
@@ -102,6 +147,31 @@ export function repairSpans(data: AppData, newId: () => string = () => crypto.ra
 	}));
 }
 
+const asPeriod = (p: unknown): MinutesPeriod | null => (p === 'week' || p === 'month' ? p : null);
+
+/**
+ * Providers came without Required Minutes or Marked Scheduled (ADR 0008).
+ * Entries for Students no longer on the Caseload are dropped.
+ */
+export function migrateProviders(
+	providers: Provider[],
+	students: Pick<Student, 'id'>[]
+): Provider[] {
+	const live = new Set(students.map((s) => s.id));
+	return providers.map((p) => {
+		const required: Record<string, number> = {};
+		for (const [id, n] of Object.entries(p.requiredMinutes ?? {}))
+			if (live.has(id) && typeof n === 'number' && n > 0) required[id] = Math.round(n);
+		return {
+			...p,
+			color: RETIRED_COLORS[p.color] ?? p.color,
+			minutesPeriod: asPeriod(p.minutesPeriod),
+			requiredMinutes: required,
+			markedScheduled: [...new Set(p.markedScheduled ?? [])].filter((id) => live.has(id))
+		};
+	});
+}
+
 /** A Multi-select with no Options is unset, so it's stored without a value. */
 export function dropEmptyValues(students: Pick<Student, 'values'>[]): void {
 	for (const s of students)
@@ -116,10 +186,7 @@ export function migrateData(data: AppData): AppData {
 		properties: migrateProperties(data.properties),
 		schedules: migrateSchedules(data.schedules),
 		// Providers came later; a save without them has nobody named yet.
-		providers: (data.providers ?? []).map((p) => ({
-			...p,
-			color: RETIRED_COLORS[p.color] ?? p.color
-		})),
+		providers: migrateProviders(data.providers ?? [], data.students),
 		meId: data.meId ?? null
 	};
 	dropEmptyValues(next.students);

@@ -46,6 +46,8 @@ interface GridKeys {
 	deleteSelected: () => void;
 	deselect: () => void;
 	selectAll: () => void;
+	/** Enter: edit the one selected item in place, e.g. a Window's Label. */
+	editSelected?: () => void;
 }
 
 /** Keyboard shortcuts shared by every screen with an editable TimeGrid. Undo is app-wide. */
@@ -55,7 +57,10 @@ export function handleGridKeys(e: KeyboardEvent, keys: GridKeys) {
 	else if (e.metaKey || e.ctrlKey || e.altKey) return;
 	else if (e.key === 'Backspace' || e.key === 'Delete') keys.deleteSelected();
 	else if (e.key === 'Escape') keys.deselect();
-	else if (e.key === 'v') keys.setTool('select');
+	else if (e.key === 'Enter' && keys.editSelected) {
+		keys.editSelected();
+		e.preventDefault();
+	} else if (e.key === 'v') keys.setTool('select');
 	else if (e.key === 'd') keys.setTool('draw');
 	else if (e.key === 'a') keys.setTool('add');
 	else if (e.key === 'e') keys.setTool('erase');

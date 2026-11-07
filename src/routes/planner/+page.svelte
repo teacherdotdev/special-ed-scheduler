@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { matchesAudience } from '$lib/domain/audience';
-	import { overlaps } from '$lib/domain/intervals';
-	import { blockersFor, conflictLevel, spansOnDay, plannerLayers } from '$lib/domain/freeTime';
+	import { blockersFor, conflictLevel, plannerLayers } from '$lib/domain/freeTime';
 	import { busyFill, nonPreferredFill } from '$lib/domain/palette';
 	import {
 		NO_PROVIDER_COLOR,
@@ -16,6 +14,7 @@
 	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import { downloadText } from '$lib/components/download';
 	import { buildIcs, firstMonday } from '$lib/domain/ics';
+	import { displayNames } from '$lib/domain/initials';
 	import { studentDetails, studentLines } from '$lib/domain/sessionDetails';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import PrintSessions from '$lib/components/PrintSessions.svelte';
@@ -38,7 +37,8 @@
 		onboarding.visitedPlanner = true;
 
 	const data = $derived(store.data);
-	const nameOf = $derived(new Map(data.students.map((s) => [s.id, s.name])));
+	/** What Students go by in the Planner, Printout and Calendar File: Names, or initials. */
+	const nameOf = $derived(displayNames(data.students, plannerUi.showInitials));
 	const chosen = $derived(data.students.filter((s) => plannerUi.selected.includes(s.id)));
 
 	/** How many selected Students are Busy or Non-preferred, each resolved on their own. */
@@ -67,7 +67,7 @@
 	const visibleIds = $derived(new Set(visibleSessions.map((s) => s.id)));
 
 	/** A Session's Students in full, each with the Properties shown in Sessions. */
-	const linesOf = (s: Session) => studentLines(s, data.students, data.properties);
+	const linesOf = (s: Session) => studentLines(s, data.students, data.properties, nameOf);
 
 	const items = $derived<GridItem[]>(
 		shown.map(({ session: s, muted }) => {
@@ -129,11 +129,6 @@
 	function tooltip(day: Day, minute: Minute): string[] | null {
 		if (chosen.length === 0) return null;
 		const range: [Minute, Minute] = [minute, minute + SNAP];
-		const protecting = data.schedules
-			.filter((s) => s.kind === 'protected' && overlaps(spansOnDay(s.windows, day), [range]))
-			.map((s) => ({ s, names: chosen.filter((st) => matchesAudience(st, s.audience)) }))
-			.filter((x) => x.names.length > 0)
-			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
 		const byBlocker = new Map<string, string[]>();
 		const busy = new Set<string>();
 		const nonPreferred = new Set<string>();
@@ -142,7 +137,7 @@
 				if (b.kind === 'session') continue;
 				(b.level === 'busy' ? busy : nonPreferred).add(st.id);
 				const label = b.level === 'busy' ? b.label : `${b.label} (Non-preferred)`;
-				byBlocker.set(label, [...(byBlocker.get(label) ?? []), st.name]);
+				byBlocker.set(label, [...(byBlocker.get(label) ?? []), nameOf.get(st.id) ?? st.name]);
 			}
 		}
 		for (const id of busy) nonPreferred.delete(id);
@@ -150,7 +145,6 @@
 		const lines = [
 			...(busy.size ? [`Busy for ${busy.size} ${of}`] : []),
 			...(nonPreferred.size ? [`Non-preferred for ${nonPreferred.size} ${of}`] : []),
-			...protecting,
 			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`)
 		];
 		return lines.length ? lines : null;
@@ -258,7 +252,17 @@
 			bind:selected={plannerUi.selected}
 			bind:query={plannerUi.query}
 			bind:filters={plannerUi.filters}
+			bind:tab={plannerUi.tab}
+			provider={focused}
+			names={nameOf}
 		/>
+		<label
+			class="initials"
+			title="Show Students by their initials here, in the Printout and in the Calendar File"
+		>
+			<input type="checkbox" bind:checked={plannerUi.showInitials} />
+			Show initials
+		</label>
 	</aside>
 
 	<div class="center">
@@ -297,6 +301,7 @@
 		<div class="scroll">
 			<TimeGrid
 				bind:this={grid}
+				bind:view={plannerUi.view}
 				{items}
 				tool={plannerUi.tool}
 				selectedIds={plannerUi.sessionIds}
@@ -343,7 +348,7 @@
 	{linesOf}
 	providers={data.providers}
 	forProvider={focused?.name}
-	forNames={chosen.map((s) => s.name)}
+	forNames={chosen.map((s) => nameOf.get(s.id) ?? s.name)}
 />
 
 {#if openSession}
@@ -473,5 +478,16 @@
 	.scroll {
 		flex: 1;
 		min-height: 0;
+	}
+	.initials {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: auto;
+		padding-top: 12px;
+		border-top: 1px solid var(--line);
+		font-size: 13px;
+		color: var(--muted);
+		cursor: pointer;
 	}
 </style>

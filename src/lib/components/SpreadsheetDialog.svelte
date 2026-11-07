@@ -17,6 +17,7 @@
 		type Mapping,
 		type Table
 	} from '$lib/domain/spreadsheet';
+	import { meFirst, providerLabel } from '$lib/domain/providers';
 	import type { PropertyType, PropertyValue } from '$lib/domain/types';
 	import type { SheetTable } from '$lib/state/spreadsheetFile';
 	import { store } from '$lib/state/store.svelte';
@@ -51,12 +52,14 @@
 
 	// Guessed against the data as it was when the file was opened, then edited here.
 	// svelte-ignore state_referenced_locally
-	let mapping = $state<Mapping>(guessMapping(table, store.data.properties));
+	let mapping = $state<Mapping>(
+		guessMapping(table, store.data.properties, store.data.providers, store.data.meId)
+	);
 	let selected = $state(0);
 
 	function pickSheet(i: number) {
 		sheetIndex = i;
-		mapping = guessMapping(table, store.data.properties);
+		mapping = guessMapping(table, store.data.properties, store.data.providers, store.data.meId);
 		selected = 0;
 	}
 
@@ -67,10 +70,20 @@
 	const column = $derived<ColumnSetup | undefined>(mapping.columns[selected]);
 	const report = $derived(reports[selected]);
 
+	const providers = $derived(meFirst(store.data.providers, store.data.meId));
+	const providerOf = (d: Destination) =>
+		d.kind === 'minutes' ? providers.find((p) => p.id === d.providerId) : undefined;
+	const periodOf = (d: Destination) => providerOf(d)?.minutesPeriod ?? 'week';
+
 	const propertyOf = (d: Destination) =>
 		d.kind === 'property' ? properties.find((p) => p.id === d.propertyId) : undefined;
 
-	const destinationKey = (d: Destination) => (d.kind === 'property' ? `p:${d.propertyId}` : d.kind);
+	const destinationKey = (d: Destination) =>
+		d.kind === 'property'
+			? `p:${d.propertyId}`
+			: d.kind === 'minutes'
+				? `m:${d.providerId}`
+				: d.kind;
 
 	function describe(c: ColumnSetup): string {
 		const d = c.destination;
@@ -79,6 +92,10 @@
 		if (d.kind === 'firstName') return 'Name (first)';
 		if (d.kind === 'lastName') return 'Name (last)';
 		if (d.kind === 'new') return `New: ${d.name || 'unnamed'} · ${typeLabel(c.conversion.type)}`;
+		if (d.kind === 'minutes') {
+			const p = providerOf(d);
+			return p ? `Minutes for ${p.name} · per ${periodOf(d)}` : 'Skipped';
+		}
 		const p = propertyOf(d);
 		return p ? `${p.name} · ${typeLabel(p.type)}` : 'Skipped';
 	}
@@ -100,6 +117,8 @@
 			const propertyId = key.slice(2);
 			c.destination = { kind: 'property', propertyId };
 			c.conversion.type = properties.find((p) => p.id === propertyId)!.type;
+		} else if (key.startsWith('m:')) {
+			c.destination = { kind: 'minutes', providerId: key.slice(2) };
 		} else if (key === 'new') {
 			c.destination = { kind: 'new', name: table.headers[selected] };
 			c.conversion.type = c.suggested;
@@ -209,8 +228,25 @@
 							</optgroup>
 						{/if}
 						<option value="new">New Property…</option>
+						{#if providers.length}
+							<optgroup label="Required Minutes">
+								{#each providers as p (p.id)}
+									<option value="m:{p.id}">Minutes for {providerLabel(p, store.data.meId)}</option>
+								{/each}
+							</optgroup>
+						{/if}
 					</select>
 				</label>
+
+				{#if d.kind === 'minutes'}
+					<p class="note">
+						Read as minutes per {periodOf(d)}, as {providerOf(d)?.name} enters them{providerOf(d)
+							?.minutesPeriod
+							? ''
+							: '. This adds their Minutes column to the Caseload'}. You can switch between per week
+						and per month on the Caseload.
+					</p>
+				{/if}
 
 				{#if NAME_KINDS.includes(d.kind) && usesFirstLast}
 					<div class="field">
@@ -324,6 +360,14 @@
 											<span class="muted">skipped</span>
 										{:else if NAME_KINDS.includes(d.kind)}
 											{s.raw.trim()}
+										{:else if d.kind === 'minutes'}
+											{#if s.misfit}
+												<span class="misfit"><TriangleAlert size={13} /> doesn’t fit</span>
+											{:else if s.value === undefined}
+												<span class="muted">unset</span>
+											{:else}
+												{s.value} min/{periodOf(d)}
+											{/if}
 										{:else}
 											{@render result(s.value, s.misfit, column.conversion.type)}
 										{/if}
@@ -336,7 +380,7 @@
 					</table>
 				</div>
 
-				{#if d.kind === 'new' || locked}
+				{#if d.kind === 'new' || locked || d.kind === 'minutes'}
 					{#if report.newOptions.length}
 						<p class="note">
 							Adds {plural(report.newOptions.length, 'Option')}: {report.newOptions
