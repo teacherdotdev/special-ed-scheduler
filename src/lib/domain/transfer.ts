@@ -139,7 +139,7 @@ export function parseTransferFile(text: string): TransferFile {
 	}
 	const f = raw as Partial<TransferFile>;
 	if (!f || f.app !== 'service-scheduler')
-		throw new TransferError('This isn’t a Pullout Planner file.');
+		throw new TransferError('This isn’t a Special Ed Scheduler file.');
 	if (f.version !== 1) throw new TransferError(`Unsupported file version: ${String(f.version)}.`);
 	if (!Array.isArray(f.properties) || f.properties.some((p) => !p?.id || !p.name || !p.type))
 		throw new TransferError('The file’s Properties are malformed.');

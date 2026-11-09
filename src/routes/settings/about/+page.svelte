@@ -4,9 +4,9 @@
 		<h2>From the EdTech-a-thon</h2>
 	</div>
 	<p>
-		Pullout Planner helps SLPs and other service providers find time that works for every Student on
-		their caseload. Layer each Student’s Schedules, see the free time they share, and book Sessions
-		into it.
+		Special Ed Scheduler helps SLPs and other service providers find time that works for every
+		Student on their caseload. Layer each Student’s Schedules, see the free time they share, and
+		book Sessions into it.
 	</p>
 	<p>
 		It’s a project from the
@@ -33,7 +33,8 @@
 	<h2>Feedback &amp; ideas</h2>
 	<p>
 		Tell us what’s working, what’s not, or pitch us a tool you wish existed. Email
-		<a href="mailto:support@teacher.dev?subject=Pullout%20Planner%20feedback">support@teacher.dev</a
+		<a href="mailto:support@teacher.dev?subject=Special%20Ed%20Scheduler%20feedback"
+			>support@teacher.dev</a
 		>.
 	</p>
 </section>

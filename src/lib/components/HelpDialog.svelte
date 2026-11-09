@@ -25,7 +25,8 @@
 		</header>
 		<p>
 			If you’re running into trouble or have suggestions, email us at
-			<a use:focusOnMount href="mailto:{SUPPORT_EMAIL}?subject=Pullout%20Planner">{SUPPORT_EMAIL}</a
+			<a use:focusOnMount href="mailto:{SUPPORT_EMAIL}?subject=Special%20Ed%20Scheduler"
+				>{SUPPORT_EMAIL}</a
 			>.
 		</p>
 		<p class="more">

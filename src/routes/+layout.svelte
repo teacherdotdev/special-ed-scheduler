@@ -87,7 +87,7 @@
 </script>
 
 <svelte:head>
-	<title>{crumbs.at(-1) ? `${crumbs.at(-1)!.label} · ` : ''}Pullout Planner</title>
+	<title>{crumbs.at(-1) ? `${crumbs.at(-1)!.label} · ` : ''}Special Ed Scheduler</title>
 </svelte:head>
 
 <!-- The welcome pages stand on their own, without the app around them. -->
@@ -108,7 +108,7 @@
 	>
 		<a class="item brand" href="/caseload" onclick={collapseNow}>
 			<span class="glyph"><img src="/favicon.svg" alt="" width="28" height="28" /></span>
-			<span class="label">Pullout Planner</span>
+			<span class="label">Special Ed Scheduler</span>
 		</a>
 		{#each links as { href, label, icon: Icon } (href)}
 			<a
@@ -202,7 +202,7 @@
 
 {#if dragDepth > 0}
 	<div class="dropzone">
-		<div><FileUp size={28} /> Drop a Pullout Planner file or a Spreadsheet to import it</div>
+		<div><FileUp size={28} /> Drop a Special Ed Scheduler file or a Spreadsheet to import it</div>
 	</div>
 {/if}
 

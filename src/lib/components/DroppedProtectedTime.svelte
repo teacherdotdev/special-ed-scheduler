@@ -10,7 +10,7 @@
 </script>
 
 <p class="note">
-	Protected Time is no longer part of Pullout Planner, so
+	Protected Time is no longer part of Special Ed Scheduler, so
 	{names.length === 1 ? 'the Protected Time Schedule' : 'the Protected Time Schedules'}
 	<strong>{list}</strong>
 	{names.length === 1 ? verb.replace('were', 'was') : verb}. To keep time open, leave it unmarked,

@@ -251,7 +251,7 @@
 							importer.pick();
 						}}
 					>
-						<FileUp size={14} /> Pullout Planner file
+						<FileUp size={14} /> Special Ed Scheduler file
 					</button>
 				{/snippet}
 			</Popover>
