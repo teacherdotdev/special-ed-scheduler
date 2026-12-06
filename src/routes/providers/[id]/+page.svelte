@@ -98,6 +98,7 @@
 			icon: Timer,
 			cell: requiredCell,
 			header: requiredHeader,
+			headerAside: requiredInfo,
 			text: (s) => String(provider?.requiredMinutes[s.id] ?? ''),
 			csvHeader: `${provider?.name ?? ''} minutes (per ${per})`,
 			sortValue: (s) => provider?.requiredMinutes[s.id],
@@ -138,6 +139,9 @@
 	<span class="th-label">
 		<Timer size={13} /> Required <span class="unit">{unit}</span>
 	</span>
+{/snippet}
+
+{#snippet requiredInfo()}
 	<InfoTip label="How minutes are counted" text={MINUTES_TIP} />
 {/snippet}
 
@@ -437,7 +441,6 @@
 		align-items: center;
 		gap: 6px;
 		flex: 1;
-		padding: 0 4px 0 10px;
 		white-space: nowrap;
 	}
 	.unit {

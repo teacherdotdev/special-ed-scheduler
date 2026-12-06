@@ -15,8 +15,10 @@
 		icon: Component<{ size?: number }>;
 		/** The cell's contents. */
 		cell: Snippet<[Student]>;
-		/** The header's contents; the label when omitted. */
+		/** The header's contents, inside its menu button; the label when omitted. */
 		header?: Snippet;
+		/** Controls beside the header, outside its button, e.g. an info tip. */
+		headerAside?: Snippet;
 		/** The column's value as CSV text. */
 		text: (s: Student) => string;
 		/** The CSV header; the label when omitted. */
@@ -29,24 +31,18 @@
 
 <script lang="ts">
 	import { onGridKeydown } from '$lib/components/cellGrid';
-	import { focusOnMount } from '$lib/components/focus';
 	import { tick } from 'svelte';
 	import {
-		ArrowDown,
-		ArrowUp,
-		ArrowUpDown,
 		CalendarDays,
 		CheckSquare,
 		ChevronDown,
 		ChevronUp,
 		CircleChevronDown,
 		Columns3,
-		EyeOff,
 		FileDown,
 		GripVertical,
 		ListChecks,
 		Plus,
-		Trash2,
 		Type
 	} from '@lucide/svelte';
 	import {
@@ -59,13 +55,20 @@
 	import { clone } from '$lib/domain/clone';
 	import { csvFileName, toCsv, valueText } from '$lib/domain/csv';
 	import { deleteOption } from '$lib/domain/options';
-	import { sortStudents, type CaseloadSort } from '$lib/domain/sort';
-	import { NAME_PROPERTY_ID, type Property } from '$lib/domain/types';
-	import { columnsInView, withHidden, withMoved } from '$lib/domain/views';
+	import { sortStudents, type CaseloadSort, type SortDir } from '$lib/domain/sort';
+	import { NAME_PROPERTY_ID, type Property, type PropertyType } from '$lib/domain/types';
+	import {
+		columnsInView,
+		neighbourOf,
+		withHidden,
+		withMoved,
+		withPlacedBeside
+	} from '$lib/domain/views';
 	import { downloadText } from '$lib/components/download';
+	import HeaderMenu from '$lib/components/HeaderMenu.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
-	import PropertyIcon, { ICON_NAMES } from '$lib/components/PropertyIcon.svelte';
+	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import MultiSelectCell from '$lib/components/MultiSelectCell.svelte';
 	import SelectCell from '$lib/components/SelectCell.svelte';
 	import { tableUi } from '$lib/state/persisted.svelte';
@@ -132,12 +135,12 @@
 
 	const rows = $derived(sorted(students, sort));
 
-	/** Each click on a column's sort button goes A→Z, then Z→A, then back to the order Students were added in. */
-	function cycleSort(by: string) {
-		if (sort?.by !== by) tableUi.sorts[viewKey] = { by, dir: 'asc' };
-		else if (sort.dir === 'asc') tableUi.sorts[viewKey] = { by, dir: 'desc' };
-		else tableUi.sorts[viewKey] = null;
+	/** Sorts by a column, or (with null) goes back to the order Students were added in. */
+	function setSort(by: string, dir: SortDir | null) {
+		tableUi.sorts[viewKey] = dir ? { by, dir } : null;
 	}
+
+	const sortedBy = (by: string): SortDir | null => (sort?.by === by ? sort.dir : null);
 
 	// The view
 
@@ -148,6 +151,33 @@
 		store.setView(viewKey, withHidden(allKeys, view, key, hidden));
 	const move = (key: string, to: number) =>
 		store.setView(viewKey, withMoved(allKeys, view, key, to));
+
+	/** Moves a column past the shown column beside it, from its header menu. */
+	function moveBeside(key: string, side: 'left' | 'right') {
+		const next = neighbourOf(allKeys, view, key, side);
+		if (next) store.setView(viewKey, withPlacedBeside(allKeys, view, key, next, side));
+	}
+
+	const canMove = (key: string) => ({
+		left: neighbourOf(allKeys, view, key, 'left') !== null,
+		right: neighbourOf(allKeys, view, key, 'right') !== null
+	});
+
+	/** Adds a Property beside a column in this table, then opens its menu to name it. */
+	function insertBeside(beside: string, side: 'left' | 'right', type: PropertyType) {
+		const p = store.addProperty(type, {
+			viewKey,
+			view: (id) =>
+				withPlacedBeside(
+					[...data.properties.map((x) => x.id), id, ...extraColumns.map((c) => c.key)],
+					view,
+					id,
+					beside,
+					side
+				)
+		});
+		openHeader = p.id;
+	}
 
 	// CSV
 
@@ -344,101 +374,69 @@
 	</button>
 </div>
 
-{#snippet sortButton(by: string, name: string)}
-	{@const dir = sort?.by === by ? sort.dir : null}
-	<button
-		class="sort"
-		class:on={dir}
-		aria-label={dir === 'asc'
-			? `Sorted by ${name}, A to Z. Sort Z to A`
-			: dir === 'desc'
-				? `Sorted by ${name}, Z to A. Stop sorting`
-				: `Sort by ${name}`}
-		title={dir === 'asc' ? 'Sort Z to A' : dir === 'desc' ? 'Stop sorting' : `Sort by ${name}`}
-		onclick={() => cycleSort(by)}
-	>
-		{#if dir === 'asc'}<ArrowUp size={14} />{:else if dir === 'desc'}<ArrowDown
-				size={14}
-			/>{:else}<ArrowUpDown size={14} />{/if}
-	</button>
+{#snippet nameHeader()}
+	<HeaderMenu
+		bind:open={
+			() => openHeader === NAME_PROPERTY_ID, (v) => (openHeader = v ? NAME_PROPERTY_ID : null)
+		}
+		label="Name"
+		content={nameContent}
+		sorted={sortedBy(NAME_PROPERTY_ID)}
+		onsort={(dir) => setSort(NAME_PROPERTY_ID, dir)}
+		insertSides={['right']}
+		oninsert={(side, type) => insertBeside(NAME_PROPERTY_ID, side, type)}
+	/>
+{/snippet}
+
+{#snippet nameContent()}
+	<span class="th-name">Name</span>
 {/snippet}
 
 {#snippet propertyHeader(p: Property)}
-	<div class="th-row">
-		<Popover block bind:open={() => openHeader === p.id, (v) => (openHeader = v ? p.id : null)}>
-			{#snippet trigger({ toggle })}
-				<button class="header-btn" onclick={toggle}>
-					<PropertyIcon name={p.icon} size={13} />
-					<span class="th-name">{p.name}</span>
-					{#if p.showInSessions}<span class="shown" title="Shown in Sessions"
-							><CalendarDays size={12} /></span
-						>{/if}
-				</button>
-			{/snippet}
-			{#snippet children({ close })}
-				<label class="field">
-					Property name
-					<input
-						use:focusOnMount
-						value={p.name}
-						onchange={(e) => store.renameProperty(p.id, e.currentTarget.value)}
-						onkeydown={(e) => e.key === 'Enter' && close()}
-					/>
-				</label>
-				<div class="icon-label muted">Icon</div>
-				<div class="icon-grid">
-					{#each ICON_NAMES as icon (icon)}
-						<button
-							class="icon-choice"
-							class:active={p.icon === icon}
-							aria-label="Icon {icon}"
-							title={icon}
-							onclick={() => store.setPropertyIcon(p.id, icon)}
-						>
-							<PropertyIcon name={icon} size={15} />
-						</button>
-					{/each}
-				</div>
-				<div class="muted type-note">
-					{p.type === 'checkbox'
-						? 'Checkbox'
-						: p.type === 'freeText'
-							? 'Text'
-							: `${p.type === 'select' ? 'Select' : 'Multi-select'} · ${p.options.length} Options`}
-				</div>
-				<label
-					class="show-toggle"
-					title="Show each Student’s {p.name} beside their Name in the Planner, Printout and Calendar File"
-				>
-					<input
-						type="checkbox"
-						checked={p.showInSessions}
-						onchange={(e) => store.setShowInSessions(p.id, e.currentTarget.checked)}
-					/>
-					<CalendarDays size={14} /> Show in Sessions
-				</label>
-				<button
-					class="pick top-line"
-					onclick={() => {
-						close();
-						hide(p.id, true);
-					}}
-				>
-					<EyeOff size={14} /> Hide in this table
-				</button>
-				<button
-					class="menu-danger"
-					onclick={() => {
-						close();
-						deletingProperty = p;
-					}}
-				>
-					<Trash2 size={14} /> Delete Property
-				</button>
-			{/snippet}
-		</Popover>
-		{@render sortButton(p.id, p.name)}
-	</div>
+	<HeaderMenu
+		bind:open={() => openHeader === p.id, (v) => (openHeader = v ? p.id : null)}
+		label={p.name}
+		property={p}
+		sorted={sortedBy(p.id)}
+		onsort={(dir) => setSort(p.id, dir)}
+		onhide={() => hide(p.id, true)}
+		onmove={(side) => moveBeside(p.id, side)}
+		canMove={canMove(p.id)}
+		insertSides={['left', 'right']}
+		oninsert={(side, type) => insertBeside(p.id, side, type)}
+		onrename={(name) => store.renameProperty(p.id, name)}
+		onicon={(icon) => store.setPropertyIcon(p.id, icon)}
+		onshowinsessions={(shown) => store.setShowInSessions(p.id, shown)}
+		ondelete={() => (deletingProperty = p)}
+	>
+		{#snippet content()}
+			<PropertyIcon name={p.icon} size={13} />
+			<span class="th-name">{p.name}</span>
+			{#if p.showInSessions}<span class="shown" title="Shown in Sessions"
+					><CalendarDays size={12} /></span
+				>{/if}
+		{/snippet}
+	</HeaderMenu>
+{/snippet}
+
+{#snippet extraHeader(extra: ExtraColumn)}
+	<HeaderMenu
+		bind:open={() => openHeader === extra.key, (v) => (openHeader = v ? extra.key : null)}
+		label={extra.label}
+		aside={extra.headerAside}
+		sorted={sortedBy(extra.key)}
+		onsort={extra.sortValue ? (dir) => setSort(extra.key, dir) : undefined}
+		onhide={() => hide(extra.key, true)}
+		onmove={(side) => moveBeside(extra.key, side)}
+		canMove={canMove(extra.key)}
+		insertSides={['left', 'right']}
+		oninsert={(side, type) => insertBeside(extra.key, side, type)}
+	>
+		{#snippet content()}
+			{#if extra.header}{@render extra.header()}{:else}<extra.icon size={13} />
+				<span class="th-name">{extra.label}</span>{/if}
+		{/snippet}
+	</HeaderMenu>
 {/snippet}
 
 {#snippet propertyCell(s: Student, p: Property)}
@@ -480,12 +478,7 @@
 	<table onkeydown={onGridKeydown}>
 		<thead>
 			<tr>
-				<th class="name-col">
-					<div class="th-row">
-						<span class="th-label">Name</span>
-						{@render sortButton(NAME_PROPERTY_ID, 'Name')}
-					</div>
-				</th>
+				<th class="name-col">{@render nameHeader()}</th>
 				{#each shown as key (key)}
 					{@const p = propertyByKey.get(key)}
 					{@const extra = extraByKey.get(key)}
@@ -493,12 +486,7 @@
 						<th>{@render propertyHeader(p)}</th>
 					{:else if extra}
 						<th class="extra-col" style:width={extra.width ? `${extra.width}px` : undefined}>
-							<div class="th-row">
-								{#if extra.header}{@render extra.header()}{:else}<span class="th-label extra-label"
-										><extra.icon size={13} /> {extra.label}</span
-									>{/if}
-								{#if extra.sortValue}{@render sortButton(extra.key, extra.label)}{/if}
-							</div>
+							{@render extraHeader(extra)}
 						</th>
 					{/if}
 				{/each}
@@ -748,54 +736,10 @@
 		font-size: 13px;
 		background: #fcfcfd;
 	}
-	.th-label {
-		flex: 1;
-		padding: 0 10px;
-	}
-	.extra-label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
-	}
-	.th-row {
-		display: flex;
-		align-items: center;
-	}
-	.th-row > :global(.popover-anchor) {
-		flex: 1;
-		min-width: 0;
-	}
 	.th-name {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	/* Always takes its space, so headers don't shift; shown on hover unless it's the sorted column. */
-	.sort {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
-		margin-right: 4px;
-		padding: 0;
-		border: none;
-		border-radius: 5px;
-		background: none;
-		color: var(--muted);
-		opacity: 0;
-	}
-	th:hover .sort,
-	.sort:focus-visible,
-	.sort.on {
-		opacity: 1;
-	}
-	.sort.on {
-		color: var(--accent);
-	}
-	.sort:hover {
-		background: var(--surface-2);
 	}
 	.name-col {
 		min-width: 200px;
@@ -878,62 +822,12 @@
 		font-size: 13px;
 		padding: 0 10px;
 	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: 12px;
-		color: var(--muted);
-		padding: 6px;
-	}
-	.icon-label {
-		font-size: 12px;
-		padding: 0 6px 4px;
-	}
-	.icon-grid {
-		display: grid;
-		grid-template-columns: repeat(8, 28px);
-		gap: 2px;
-		padding: 0 6px 8px;
-	}
-	.icon-choice {
-		display: grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
-		padding: 0;
-		border: none;
-		border-radius: 6px;
-		background: none;
-		color: var(--muted);
-	}
-	.icon-choice:hover:not(:disabled) {
-		background: var(--surface-2);
-		color: var(--text);
-	}
-	.icon-choice.active {
-		background: var(--accent-soft);
-		color: var(--accent-strong);
-	}
-	.type-note {
-		font-size: 12px;
-		padding: 0 6px 6px;
-	}
-	.show-toggle {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 7px 8px;
-		border-top: 1px solid var(--line);
-		cursor: pointer;
-	}
 	.shown {
 		display: inline-flex;
 		margin-left: auto;
 		color: var(--muted);
 	}
-	.pick,
-	.menu-danger {
+	.pick {
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -944,18 +838,8 @@
 		border-radius: 5px;
 		text-align: left;
 	}
-	.pick:hover,
-	.menu-danger:hover {
+	.pick:hover {
 		background: var(--surface-2);
-	}
-	.pick.top-line {
-		border-top: 1px solid var(--line);
-		border-radius: 0;
-	}
-	.menu-danger {
-		color: var(--danger);
-		border-top: 1px solid var(--line);
-		border-radius: 0;
 	}
 	.impact {
 		padding-left: 18px;
