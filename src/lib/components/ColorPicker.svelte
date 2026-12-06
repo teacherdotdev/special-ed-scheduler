@@ -1,23 +1,42 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { ChevronDown } from '@lucide/svelte';
 	import { PALETTE } from '$lib/domain/palette';
 	import Popover from './Popover.svelte';
 
-	/** A swatch that opens the palette; `value` is null when several colors are mixed. */
+	/**
+	 * A swatch that opens the palette; `value` is null when several colors are mixed.
+	 * Pass children to open it from them instead, e.g. a Folder's own icon.
+	 */
 	let {
 		value,
 		label,
-		onpick
-	}: { value: string | null; label: string; onpick: (color: string) => void } = $props();
+		onpick,
+		children: face
+	}: {
+		value: string | null;
+		label: string;
+		onpick: (color: string) => void;
+		children?: Snippet;
+	} = $props();
 
 	let open = $state(false);
 </script>
 
 <Popover bind:open minWidth={0}>
 	{#snippet trigger({ toggle })}
-		<button class="trigger" aria-label={label} title={label} aria-haspopup="true" onclick={toggle}>
-			<span class="chip" class:mixed={!value} style:background={value ?? undefined}></span>
-			<ChevronDown size={12} />
+		<button
+			class="trigger"
+			class:bare={face}
+			aria-label={label}
+			title={label}
+			aria-haspopup="true"
+			onclick={toggle}
+		>
+			{#if face}{@render face()}{:else}
+				<span class="chip" class:mixed={!value} style:background={value ?? undefined}></span>
+				<ChevronDown size={12} />
+			{/if}
 		</button>
 	{/snippet}
 	{#snippet children({ close })}
@@ -45,6 +64,15 @@
 		align-items: center;
 		gap: 3px;
 		padding: 4px 6px;
+	}
+	.trigger.bare {
+		padding: 4px;
+		border: none;
+		background: none;
+		border-radius: 6px;
+	}
+	.trigger.bare:hover {
+		background: var(--surface-2);
 	}
 	.chip {
 		width: 16px;

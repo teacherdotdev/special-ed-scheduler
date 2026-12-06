@@ -100,13 +100,14 @@
 	<div class="page-head">
 		<h1 class="title">
 			{#if folder}
-				<FolderIcon size={22} fill={folder.color} color={folder.color} />
-				<span>{folder.name}</span>
 				<ColorPicker
 					value={folder.color}
-					label="Folder color"
+					label="Change {folder.name}’s color"
 					onpick={(c) => store.updateFolder(folder.id, (f) => (f.color = c))}
-				/>
+				>
+					<FolderIcon size={22} fill={folder.color} color={folder.color} />
+				</ColorPicker>
+				<span>{folder.name}</span>
 			{:else}
 				Schedules
 			{/if}
@@ -431,7 +432,7 @@
 	.title {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 4px;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
