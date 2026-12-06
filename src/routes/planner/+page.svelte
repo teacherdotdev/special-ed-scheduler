@@ -253,6 +253,7 @@
 			bind:query={plannerUi.query}
 			bind:filters={plannerUi.filters}
 			bind:tab={plannerUi.tab}
+			bind:showAll={plannerUi.showAll}
 			provider={focused}
 			names={nameOf}
 		/>

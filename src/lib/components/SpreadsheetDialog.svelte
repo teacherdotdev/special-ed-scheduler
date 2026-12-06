@@ -240,9 +240,9 @@
 
 				{#if d.kind === 'minutes'}
 					<p class="note">
-						Read as minutes per {periodOf(d)}, as {providerOf(d)?.name} enters them. Students given
-						minutes go on {providerOf(d)?.name}’s Caseload. You can switch between per week and per
-						month on their page.
+						Read as minutes per {periodOf(d)}, as {providerOf(d)?.name} enters them. Students given minutes
+						go on {providerOf(d)?.name}’s Caseload. You can switch between per week and per month on
+						their page.
 					</p>
 				{/if}
 

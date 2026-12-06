@@ -6,7 +6,10 @@ import type { AppData, Property, Student } from './types';
 
 const properties: Property[] = [
 	{ ...newProperty('g', 'Grade', 'select'), options: ['4th', '5th'] },
-	{ ...newProperty('sv', 'Services', 'multiSelect'), options: ['Speech', 'OT', 'Reading, Writing'] },
+	{
+		...newProperty('sv', 'Services', 'multiSelect'),
+		options: ['Speech', 'OT', 'Reading, Writing']
+	},
 	newProperty('el', 'EL', 'checkbox'),
 	newProperty('room', 'Room', 'freeText')
 ];

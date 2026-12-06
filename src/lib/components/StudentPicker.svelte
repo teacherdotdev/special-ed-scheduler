@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeftToLine, ArrowRightToLine, Search } from '@lucide/svelte';
+	import { ArrowLeftToLine, ArrowRightToLine, Search, UserX } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
 	import { hasValues, matchesCondition, normalizeText, textValues } from '$lib/domain/audience';
@@ -17,6 +17,7 @@
 		query = $bindable(),
 		filters = $bindable(),
 		tab = $bindable(),
+		showAll = $bindable(),
 		provider,
 		names
 	}: {
@@ -24,6 +25,8 @@
 		query: string;
 		filters: Condition[];
 		tab: Tab;
+		/** Whether to list the whole Roster rather than only the Provider's Caseload. */
+		showAll: boolean;
 		/** The Provider planned for; none when planning for Everyone, which has no tabs or minutes. */
 		provider: Provider | undefined;
 		/** What each Student goes by here: their Name, or initials. */
@@ -32,8 +35,14 @@
 
 	let anchor = $state<string | null>(null);
 
-	const students = $derived(store.data.students);
-	const byId = $derived(new Map(students.map((s) => [s.id, s])));
+	const roster = $derived(store.data.students);
+	const byId = $derived(new Map(roster.map((s) => [s.id, s])));
+	/** Planning for a Provider lists their Caseload, unless asked for everyone (ADR 0010). */
+	const onCaseload = $derived(new Set(provider?.assigned ?? []));
+	const students = $derived(
+		provider && !showAll ? roster.filter((s) => onCaseload.has(s.id)) : roster
+	);
+	const offCaseload = $derived(provider ? roster.length - onCaseload.size : 0);
 	const matching = $derived(
 		students.filter(
 			(s) =>
@@ -166,6 +175,19 @@
 		<input placeholder="Search Students" bind:value={query} />
 	</div>
 	<ConditionsEditor addLabel="Filter" conditions={filters} onchange={(c) => (filters = c)} />
+	{#if provider}
+		<label
+			class="show-all"
+			title="List every Student on the Roster, not just those on {provider.name}’s Caseload. Booking one of them Assigns them to {provider.name}."
+		>
+			<input type="checkbox" bind:checked={showAll} />
+			<span
+				>Show all Students{#if offCaseload > 0}<span class="muted off-count"
+						>{offCaseload} not on {provider.name}’s Caseload</span
+					>{/if}</span
+			>
+		</label>
+	{/if}
 
 	<div class="list-head">
 		<label>
@@ -204,6 +226,13 @@
 					onclick={(e) => onCheckbox(e, s.id)}
 				/>
 				<span class="name">{name}</span>
+				{#if provider && !onCaseload.has(s.id)}<span
+						class="off"
+						role="img"
+						aria-label="Not on {provider.name}’s Caseload"
+						title="Not on {provider.name}’s Caseload; booking them Assigns them"
+						><UserX size={13} /></span
+					>{/if}
 				{#if provider && st}
 					{#if st.marked}<span class="tag" title="Marked Scheduled by {provider.name}">marked</span
 						>{/if}
@@ -255,13 +284,15 @@
 			</li>
 		{:else}
 			<li class="none muted">
-				{students.length === 0
+				{roster.length === 0
 					? 'Add Students on the Roster page first.'
-					: matching.length === 0
-						? 'No Students match.'
-						: tab === 'unscheduled'
-							? `Everyone here is scheduled for ${provider?.name}.`
-							: `No Students are scheduled for ${provider?.name} yet.`}
+					: students.length === 0
+						? `Nobody is on ${provider?.name}’s Caseload yet. Assign Students on their page, or show all Students.`
+						: matching.length === 0
+							? 'No Students match.'
+							: tab === 'unscheduled'
+								? `Everyone here is scheduled for ${provider?.name}.`
+								: `No Students are scheduled for ${provider?.name} yet.`}
 			</li>
 		{/each}
 	</ul>
@@ -273,6 +304,22 @@
 		flex-direction: column;
 		gap: 10px;
 		min-height: 0;
+	}
+	.show-all {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.off-count {
+		display: block;
+		font-size: 12px;
+	}
+	.off {
+		display: inline-flex;
+		flex: none;
+		color: #9a5b00;
 	}
 	.search {
 		display: flex;

@@ -97,12 +97,16 @@
 	const view = $derived(data.views[viewKey]);
 	const extraByKey = $derived(new Map(extraColumns.map((c) => [c.key, c])));
 	const propertyByKey = $derived(new Map(data.properties.map((p) => [p.id, p])));
-	const allKeys = $derived([...data.properties.map((p) => p.id), ...extraColumns.map((c) => c.key)]);
+	const allKeys = $derived([
+		...data.properties.map((p) => p.id),
+		...extraColumns.map((c) => c.key)
+	]);
 	const columns = $derived(columnsInView(allKeys, view));
 	const shown = $derived(columns.filter((c) => !c.hidden).map((c) => c.key));
 	const hiddenCount = $derived(columns.length - shown.length);
 
-	const labelOf = (key: string) => propertyByKey.get(key)?.name ?? extraByKey.get(key)?.label ?? key;
+	const labelOf = (key: string) =>
+		propertyByKey.get(key)?.name ?? extraByKey.get(key)?.label ?? key;
 
 	// Sorting
 
@@ -116,9 +120,12 @@
 		const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 		return [...list].sort((a, b) => {
 			const [va, vb] = [value(a), value(b)];
-			if (va === undefined || vb === undefined) return Number(va === undefined) - Number(vb === undefined);
+			if (va === undefined || vb === undefined)
+				return Number(va === undefined) - Number(vb === undefined);
 			const order =
-				typeof va === 'number' && typeof vb === 'number' ? va - vb : collator.compare(String(va), String(vb));
+				typeof va === 'number' && typeof vb === 'number'
+					? va - vb
+					: collator.compare(String(va), String(vb));
 			return sign * order;
 		});
 	}
@@ -139,15 +146,13 @@
 
 	const hide = (key: string, hidden: boolean) =>
 		store.setView(viewKey, withHidden(allKeys, view, key, hidden));
-	const move = (key: string, to: number) => store.setView(viewKey, withMoved(allKeys, view, key, to));
+	const move = (key: string, to: number) =>
+		store.setView(viewKey, withMoved(allKeys, view, key, to));
 
 	// CSV
 
 	function exportCsv() {
-		const header = [
-			'Name',
-			...shown.map((k) => extraByKey.get(k)?.csvHeader ?? labelOf(k))
-		];
+		const header = ['Name', ...shown.map((k) => extraByKey.get(k)?.csvHeader ?? labelOf(k))];
 		const body = rows.map((s) => [
 			s.name,
 			...shown.map((k) => {
@@ -308,9 +313,10 @@
 							onchange={(e) => hide(c.key, !e.currentTarget.checked)}
 						/>
 						<span class="col-name">
-							{#if property}<PropertyIcon name={property.icon} size={13} />{:else if extra}<extra.icon
+							{#if property}<PropertyIcon
+									name={property.icon}
 									size={13}
-								/>{/if}
+								/>{:else if extra}<extra.icon size={13} />{/if}
 							{labelOf(c.key)}
 						</span>
 						<button
@@ -600,7 +606,8 @@
 		}}
 	>
 		<p>
-			This removes the value from {propertyImpact.valueCount} Student{propertyImpact.valueCount === 1
+			This removes the value from {propertyImpact.valueCount} Student{propertyImpact.valueCount ===
+			1
 				? ''
 				: 's'} on the Roster.
 		</p>

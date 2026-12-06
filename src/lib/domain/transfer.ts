@@ -4,7 +4,13 @@ import { dropEmptyValues, migrateProperties, migrateSchedules } from './migrate'
 import { ensureOptions, newProperty, withOption } from './options';
 import { windowColors } from './palette';
 import { convertMinutes } from './minutes';
-import { assign, assignSessionStudents, findProviderByName, newProvider, sessionsOf } from './providers';
+import {
+	assign,
+	assignSessionStudents,
+	findProviderByName,
+	newProvider,
+	sessionsOf
+} from './providers';
 import {
 	NAME_PROPERTY_ID,
 	type AppData,

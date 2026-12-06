@@ -41,6 +41,8 @@ export const plannerUi = new Persisted('service-scheduler:v1:ui:planner', {
 	planningFor: '',
 	/** Which of the Provider's Students the list shows (ADR 0008). */
 	tab: 'unscheduled' as 'unscheduled' | 'scheduled',
+	/** Whether the list shows the whole Roster, not just the Provider's Caseload (ADR 0010). */
+	showAll: false,
 	/** Students go by their initials across the Planner, Printout and Calendar File. */
 	showInitials: false,
 	/** The Planner's zoom and scroll, kept across refreshes and page changes. */
