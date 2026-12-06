@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Ban, ChevronDown, Eye, Trash2, TriangleAlert } from '@lucide/svelte';
+	import { ChevronDown, Eye, Trash2, TriangleAlert } from '@lucide/svelte';
 	import {
 		audienceMembers,
 		duplicateProperties,
@@ -13,8 +13,9 @@
 	import { nextColor, windowColors } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
 	import type { Day, Tier, Window } from '$lib/domain/types';
-	import ColorPicker from '$lib/components/ColorPicker.svelte';
+	import BlockPanel from '$lib/components/BlockPanel.svelte';
 	import ConditionsEditor from '$lib/components/ConditionsEditor.svelte';
+	import FloatingPanel from '$lib/components/FloatingPanel.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -35,6 +36,23 @@
 	const members = $derived(schedule ? audienceMembers(store.data.students, schedule.audience) : []);
 
 	let selectedIds = $state<string[]>([]);
+	/**
+	 * Whether the selection is finished, so the Block panel can open: not while
+	 * a marquee is still being dragged or the right-click menu is up.
+	 */
+	let settled = $state(false);
+	/** A Block whose Label the panel should put the cursor in, e.g. one just drawn. */
+	let focusLabelFor = $state<string | null>(null);
+
+	function select(ids: string[], isSettled = true) {
+		selectedIds = ids;
+		settled = isSettled;
+	}
+
+	/** The panel shows the finished selection, beside its first Block. */
+	const panelIds = $derived(
+		settled ? selectedIds.filter((id) => schedule?.windows.some((w) => w.id === id)) : []
+	);
 	let confirmingDelete = $state(false);
 	let grid: ReturnType<typeof TimeGrid> | undefined = $state();
 
@@ -92,14 +110,14 @@
 	}
 
 	/**
-	 * What new Windows are drawn as, remembered for each Schedule. A Schedule
-	 * starts on Busy, in its most-used color or else one no other Schedule uses.
+	 * What new Blocks are drawn as: the Kind and color last picked in this
+	 * Schedule. A Schedule starts on Busy, in its most-used color or else one no
+	 * other Schedule uses.
 	 */
 	const drawAs = $derived.by(() => {
 		if (!schedule) return { tier: 'busy' as Tier, color: nextColor([]) };
 		const saved = editorUi.drawAs[schedule.id];
-		// New Windows are Busy; right-click one to make it Non-preferred.
-		if (saved) return { ...saved, tier: 'busy' as Tier };
+		if (saved) return saved;
 		const own = windowColors(schedule.windows)[0];
 		const others = store.data.schedules
 			.filter((s) => s.id !== schedule.id)
@@ -111,23 +129,15 @@
 		if (schedule) editorUi.drawAs[schedule.id] = { ...drawAs, ...patch };
 	}
 
-	/** The one color every selected Window shares, or null when they differ. */
-	const selectedColor = $derived.by(() => {
-		const colors = new Set(
-			(schedule?.windows ?? []).filter((w) => selectedIds.includes(w.id)).map((w) => w.color)
-		);
-		return colors.size === 1 ? [...colors][0] : null;
-	});
-
+	/** A Kind or color picked in the panel is what the next Block is drawn as, too. */
 	function updateWindows(ids: string[], patch: Partial<Window>) {
 		setWindows(schedule!.windows.map((w) => (ids.includes(w.id) ? { ...w, ...patch } : w)));
+		if (patch.tier || patch.color)
+			setDrawAs({
+				...(patch.tier ? { tier: patch.tier } : {}),
+				...(patch.color ? { color: patch.color } : {})
+			});
 	}
-
-	const windowActions = {
-		ontier: (ids: string[], tier: Tier) => updateWindows(ids, { tier }),
-		oncolor: (ids: string[], color: string) => updateWindows(ids, { color }),
-		onlabel: (id: string, label: string) => updateWindows([id], { label })
-	};
 
 	function setWindows(windows: Window[]) {
 		if (schedule) store.setWindows(schedule.id, windows);
@@ -138,7 +148,8 @@
 		// Pin the starting color, so drawing in it doesn't make another one "unused".
 		if (!editorUi.drawAs[schedule!.id]) setDrawAs({});
 		setWindows([...schedule!.windows, { id, ...rect, ...drawAs, label: '' }]);
-		selectedIds = [id];
+		select([id]);
+		focusLabelFor = id;
 	}
 
 	function onduplicate(copies: RectChange[]) {
@@ -154,7 +165,7 @@
 			};
 		});
 		setWindows([...schedule!.windows, ...added]);
-		selectedIds = added.map((w) => w.id);
+		select(added.map((w) => w.id));
 	}
 
 	function onchange(changes: RectChange[]) {
@@ -174,7 +185,7 @@
 
 	function ondelete(ids: string[]) {
 		setWindows(schedule!.windows.filter((w) => !ids.includes(w.id)));
-		selectedIds = [];
+		select([]);
 	}
 
 	/** The merged Window keeps the first one's id, so it stays selected. */
@@ -185,7 +196,7 @@
 				.filter((w) => w.id === keep || !ids.includes(w.id))
 				.map((w) => (w.id === keep ? { ...w, ...rect } : w))
 		);
-		selectedIds = [keep];
+		select([keep]);
 	}
 
 	function setEveryone(everyone: boolean) {
@@ -201,23 +212,20 @@
 		handleGridKeys(e, {
 			setTool: (t) => (editorUi.tool = t),
 			deleteSelected: () => selectedIds.length && ondelete(selectedIds),
-			deselect: () => (selectedIds = []),
-			editSelected: () => selectedIds.length === 1 && grid?.editLabel(selectedIds[0]),
-			selectAll: () => (selectedIds = schedule.windows.map((w) => w.id))
+			deselect: () => select([]),
+			editSelected: () => {
+				if (selectedIds.length !== 1) return;
+				settled = true;
+				focusLabelFor = selectedIds[0];
+			},
+			selectAll: () => select(schedule.windows.map((w) => w.id))
 		})}
+	onpointerup={(e) => {
+		// A Shift/⌘-click leaves the selection unsettled in the grid; once the
+		// pointer is up it's finished, so the panel opens for it too.
+		if (e.button === 0 && selectedIds.length) settled = true;
+	}}
 />
-
-{#snippet selectionActions()}
-	<button onclick={() => windowActions.ontier(selectedIds, 'busy')}><Ban size={14} /> Busy</button>
-	<button onclick={() => windowActions.ontier(selectedIds, 'nonPreferred')}>
-		<TriangleAlert size={14} /> Non-preferred
-	</button>
-	<ColorPicker
-		value={selectedColor}
-		label="Color for the selected Windows"
-		onpick={(color) => windowActions.oncolor(selectedIds, color)}
-	/>
-{/snippet}
 
 {#snippet showOthers()}
 	<Popover bind:open={showingOpen} align="right" minWidth={240}>
@@ -362,8 +370,7 @@
 					onmerge: () => grid?.mergeSelection(),
 					onmergehover: (on) => grid?.previewMerge(on),
 					ondelete: () => ondelete(selectedIds),
-					onclear: () => (selectedIds = []),
-					actions: selectionActions
+					onclear: () => select([])
 				}}
 				end={others.length ? showOthers : undefined}
 			/>
@@ -376,7 +383,7 @@
 					{selectedIds}
 					noun="Window"
 					variant="window"
-					onselect={(ids) => (selectedIds = ids)}
+					onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
 					{oncreate}
 					{onchange}
 					{onerase}
@@ -384,13 +391,26 @@
 					{onduplicate}
 					{ondelete}
 					{onmerge}
-					{windowActions}
 					{overlay}
 					tooltip={overlay.length ? overlayTooltip : undefined}
 				/>
 			</div>
 		</div>
 	</div>
+
+	{#if panelIds.length}
+		<FloatingPanel anchorId={panelIds[0]} onclose={() => select([])}>
+			<BlockPanel
+				{schedule}
+				ids={panelIds}
+				focusLabel={focusLabelFor === panelIds[0]}
+				onfocused={() => (focusLabelFor = null)}
+				onupdate={updateWindows}
+				ondelete={(ids) => ondelete(ids)}
+				onclose={() => select([])}
+			/>
+		</FloatingPanel>
+	{/if}
 
 	{#if confirmingDelete}
 		<Modal

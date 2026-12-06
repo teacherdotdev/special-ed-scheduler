@@ -39,13 +39,6 @@
 		name: string;
 	}
 
-	/** Right-click and double-click actions for Windows: tier, color and Label. */
-	export interface WindowActions {
-		ontier: (ids: string[], tier: Tier) => void;
-		oncolor: (ids: string[], color: string) => void;
-		onlabel: (id: string, label: string) => void;
-	}
-
 	/**
 	 * select: move, resize, and marquee-select. draw: also create on empty space.
 	 * add: every drag creates, even over items. erase: every drag erases.
@@ -74,16 +67,9 @@
 		Trash2,
 		CalendarMinus,
 		TriangleAlert,
-		Ban,
-		Tag
+		Ban
 	} from '@lucide/svelte';
-	import {
-		NON_PREFERRED_COLOR,
-		PALETTE,
-		busyFill,
-		nonPreferredFill,
-		textOn
-	} from '$lib/domain/palette';
+	import { NON_PREFERRED_COLOR, busyFill, nonPreferredFill, textOn } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import {
 		WHOLE_DAY_VIEW,
@@ -135,8 +121,6 @@
 		onduplicate: (copies: RectChange[]) => void;
 		ondelete: (ids: string[]) => void;
 		onmerge: (ids: string[], rect: GridRect) => void;
-		/** When set, Windows can be switched Busy or Non-preferred, recolored and labelled. */
-		windowActions?: WindowActions;
 		/** The part of the day shown, bindable so a page can keep its zoom across visits. */
 		view?: View | null;
 	}
@@ -159,7 +143,6 @@
 		onduplicate,
 		ondelete,
 		onmerge,
-		windowActions,
 		view = $bindable(null)
 	}: Props = $props();
 
@@ -336,41 +319,7 @@
 	/** The right-click action being hovered, previewed on the grid until the menu closes. */
 	let menuHover = $state<MenuChoice | null>(null);
 
-	type TierChoice = 'markBusy' | 'markNonPreferred';
-	type MenuChoice = MenuAction | 'merge' | 'deleteAll' | 'editLabel' | TierChoice;
-	const TIER_OF: Record<TierChoice, Tier> = { markBusy: 'busy', markNonPreferred: 'nonPreferred' };
-	const isTierChoice = (c: MenuChoice): c is TierChoice => c in TIER_OF;
-	/** What a menu action applies to: the selection, or the item right-clicked. */
-	const menuTargets = () => (menu ? (menu.multi ? [...selectedIds] : [menu.id]) : []);
-	/** A color swatch hovered in the menu, previewed on its targets. */
-	let colorHover = $state<string | null>(null);
-
-	/** The Window whose Label is being typed, right on its block. */
-	let editingId = $state<string | null>(null);
-	let editingText = $state('');
-
-	/** Start typing a Window's Label in place (double-click, Enter, or the menu). */
-	export function editLabel(id: string) {
-		if (!windowActions) return;
-		const item = items.find((i) => i.id === id);
-		if (!item) return;
-		editingId = id;
-		editingText = item.title ?? '';
-	}
-
-	function commitLabel() {
-		if (editingId === null) return;
-		const id = editingId;
-		editingId = null;
-		const item = items.find((i) => i.id === id);
-		if (item && editingText.trim() !== (item.title ?? ''))
-			windowActions?.onlabel(id, editingText.trim());
-	}
-
-	const focusOnMount: Attachment<HTMLInputElement> = (node) => {
-		node.focus();
-		node.select();
-	};
+	type MenuChoice = MenuAction | 'merge' | 'deleteAll';
 
 	type Shown = GridItem & { look?: 'piece' | 'removed' | 'copy' | 'added' };
 
@@ -426,19 +375,6 @@
 			];
 		}
 		if (!menu) return list;
-		if (isTierChoice(hover) || colorHover) {
-			const targets = new Set(menuTargets());
-			return list.map((i) =>
-				targets.has(i.id)
-					? {
-							...i,
-							...(isTierChoice(hover) ? { tier: TIER_OF[hover] } : {}),
-							...(colorHover ? { color: colorHover } : {})
-						}
-					: i
-			);
-		}
-		if (hover === 'editLabel') return list;
 		const target = list.find((i) => i.id === menu!.id);
 		if (!target) return list;
 		let n = 0;
@@ -714,7 +650,7 @@
 		if (!multi) onselect([item.id], false);
 		// Viewport coordinates: the menu is fixed so the grid's scroll area can't clip it.
 		const MENU_W = 220;
-		const MENU_H = windowActions ? 300 : 150;
+		const MENU_H = 150;
 		menu = {
 			x: Math.min(e.clientX, window.innerWidth - MENU_W - 8),
 			y: e.clientY + MENU_H > window.innerHeight ? e.clientY - MENU_H : e.clientY,
@@ -746,22 +682,6 @@
 	function closeMenu() {
 		menu = null;
 		menuHover = null;
-		colorHover = null;
-	}
-
-	function ondblclick(e: MouseEvent) {
-		// The track captures the pointer, so the event targets it: find the block under the pointer.
-		const block = document
-			.elementsFromPoint(e.clientX, e.clientY)
-			.map((el) => el.closest<HTMLElement>('[data-item]'))
-			.find((el) => !!el);
-		if (block && windowActions && items.some((i) => i.id === block.dataset.item))
-			editLabel(block.dataset.item!);
-	}
-
-	function pickColor(color: string) {
-		windowActions?.oncolor(menuTargets(), color);
-		closeMenu();
 	}
 
 	/** Why the current selection can't merge, or null if it can. */
@@ -782,9 +702,7 @@
 
 	function act(action: MenuChoice) {
 		if (!menu) return;
-		if (isTierChoice(action)) windowActions?.ontier(menuTargets(), TIER_OF[action]);
-		else if (action === 'editLabel') editLabel(menu.id);
-		else if (action === 'merge') mergeSelection();
+		if (action === 'merge') mergeSelection();
 		else if (action === 'deleteAll') ondelete([...selectedIds]);
 		else onmenu(action, menu.id, menu.day);
 		closeMenu();
@@ -794,50 +712,6 @@
 	const shade = (seg: BackgroundSegment) =>
 		seg.busy > 0 ? busyFill(seg.busy) : nonPreferredFill(seg.nonPreferred);
 
-	/** Mark Busy and Mark Non-preferred, leaving out whichever every target already is. */
-	const tierActions = $derived.by(() => {
-		if (!menu || !windowActions) return [];
-		const targets = new Set(menuTargets());
-		const tiers = items.filter((i) => targets.has(i.id)).map((i) => i.tier);
-		const all = (t: Tier) => tiers.length > 0 && tiers.every((x) => x === t);
-		const n = targets.size;
-		const what = n > 1 ? ` ${n} ${noun}s` : '';
-		return [
-			...(all('busy')
-				? []
-				: [
-						{
-							action: 'markBusy' as const,
-							icon: Ban,
-							label: `Mark${what} Busy`,
-							disabled: null,
-							group: 'top' as const,
-							swatch: busyFill(2)
-						}
-					]),
-			...(all('nonPreferred')
-				? []
-				: [
-						{
-							action: 'markNonPreferred' as const,
-							icon: TriangleAlert,
-							label: `Mark${what} Non-preferred`,
-							disabled: null,
-							group: 'top' as const,
-							swatch: nonPreferredFill(2)
-						}
-					])
-		];
-	});
-
-	/** The one color every menu target shares, if they do. */
-	const menuColor = $derived.by(() => {
-		if (!menu) return null;
-		const targets = new Set(menuTargets());
-		const colors = new Set(items.filter((i) => targets.has(i.id)).map((i) => i.color));
-		return colors.size === 1 ? [...colors][0] : null;
-	});
-
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
 	interface MenuEntry {
@@ -845,10 +719,6 @@
 		icon: typeof Trash2;
 		label: string;
 		disabled: string | null;
-		/** 'top' holds what a Window is (tier, Label, color); a line divides it from the rest. */
-		group: 'top' | 'rest';
-		/** A fill shown at the right, previewing what the action looks like. */
-		swatch?: string;
 	}
 
 	const menuActions = $derived.by((): MenuEntry[] => {
@@ -856,68 +726,47 @@
 		if (menu.multi) {
 			const n = selectedIds.length;
 			return [
-				...tierActions,
 				{
 					action: 'merge',
 					icon: Combine,
 					label: `Merge ${n} ${noun}s`,
-					disabled: mergeReason,
-					group: 'rest'
+					disabled: mergeReason
 				},
 				{
 					action: 'deleteAll',
 					icon: Trash2,
 					label: `Delete ${n} ${noun}s`,
-					disabled: null,
-					group: 'rest'
+					disabled: null
 				}
 			];
 		}
 		const day = DAY_SHORT[menu.day];
 		return [
-			...tierActions,
-			...(windowActions
-				? [
-						{
-							action: 'editLabel' as const,
-							icon: Tag,
-							label: menuItem?.title ? 'Edit label' : 'Add label',
-							disabled: null,
-							group: 'top' as const
-						}
-					]
-				: []),
 			...(multiDay
 				? [
 						{
 							action: 'detach' as const,
 							icon: Scissors,
 							label: `Detach ${day}`,
-							disabled: null,
-							group: 'rest' as const
+							disabled: null
 						},
 						{
 							action: 'split' as const,
 							icon: SplitSquareVertical,
 							label: 'Split all days',
-							disabled: null,
-							group: 'rest' as const
+							disabled: null
 						},
 						{
 							action: 'deleteDay' as const,
 							icon: CalendarMinus,
 							label: `Delete ${day} only`,
-							disabled: null,
-							group: 'rest' as const
+							disabled: null
 						}
 					]
 				: []),
-			{ action: 'delete', icon: Trash2, label: `Delete ${noun}`, disabled: null, group: 'rest' }
+			{ action: 'delete', icon: Trash2, label: `Delete ${noun}`, disabled: null }
 		];
 	});
-
-	const topActions = $derived(menuActions.filter((a) => a.group === 'top'));
-	const restActions = $derived(menuActions.filter((a) => a.group === 'rest'));
 </script>
 
 <svelte:window
@@ -978,7 +827,6 @@
 					onpointercancel={() => (drag = null)}
 					onpointerleave={() => (tip = null)}
 					{oncontextmenu}
-					{ondblclick}
 				>
 					{#each DAYS as d (d)}
 						<div class="row" style:top="{d * ROW_H}px" style:height="{ROW_H}px"></div>
@@ -1037,23 +885,6 @@
 							style:height="{box.height}px"
 							style:z-index={stack.get(item.id) ?? 2}
 						>
-							{#if editingId === item.id}
-								<input
-									class="label-input"
-									aria-label="{noun} label"
-									placeholder="Label"
-									bind:value={editingText}
-									onpointerdown={(e) => e.stopPropagation()}
-									ondblclick={(e) => e.stopPropagation()}
-									onkeydown={(e) => {
-										e.stopPropagation();
-										if (e.key === 'Enter') commitLabel();
-										else if (e.key === 'Escape') editingId = null;
-									}}
-									onblur={commitLabel}
-									{@attach focusOnMount}
-								/>
-							{/if}
 							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
 								<div class="label">
 									{#if item.tier === 'busy'}<span class="tier-icon" title="Busy"
@@ -1145,29 +976,10 @@
 				>
 					<a.icon size={14} />
 					{a.label}
-					{#if a.swatch}<span class="tier-swatch end" style:background={a.swatch}></span>{/if}
 				</button>
 				{#if a.disabled}<div class="why">{a.disabled}</div>{/if}
 			{/snippet}
-			{#each topActions as a (a.action)}{@render entry(a)}{/each}
-			{#if windowActions}
-				<div class="swatches" role="group" aria-label="Color">
-					{#each PALETTE as c (c)}
-						<button
-							class="swatch"
-							class:on={c === menuColor}
-							style:background={c}
-							aria-label="Color {c}"
-							title="Color"
-							onpointerenter={() => (colorHover = c)}
-							onpointerleave={() => (colorHover = null)}
-							onclick={() => pickColor(c)}
-						></button>
-					{/each}
-				</div>
-			{/if}
-			{#if (topActions.length || windowActions) && restActions.length}<hr />{/if}
-			{#each restActions as a (a.action)}{@render entry(a)}{/each}
+			{#each menuActions as a (a.action)}{@render entry(a)}{/each}
 		</div>
 	{/if}
 
@@ -1349,18 +1161,6 @@
 			color-mix(in srgb, var(--c) 16%, white) 6px 12px
 		);
 	}
-	.label-input {
-		position: absolute;
-		inset: 2px 2px auto 2px;
-		z-index: 4;
-		font: inherit;
-		font-weight: 600;
-		padding: 2px 4px;
-		border: 1px solid var(--c);
-		border-radius: 4px;
-		background: white;
-		min-width: 60px;
-	}
 	/* A Session is its Provider's color through and through. */
 	.item.session {
 		background: var(--c);
@@ -1448,7 +1248,7 @@
 		align-items: center;
 		white-space: nowrap;
 	}
-	.label span:not(.tier-swatch) {
+	.label span {
 		opacity: 0.75;
 	}
 	/* Icons keep their size however narrow the block. */
@@ -1655,49 +1455,10 @@
 	.menu .danger {
 		color: #c62a2f;
 	}
-	.menu .swatches {
-		display: grid;
-		grid-template-columns: repeat(6, 22px);
-		gap: 5px;
-		padding: 4px 10px 6px;
-	}
-	.menu hr {
-		border: none;
-		border-top: 1px solid var(--line);
-		margin: 4px 0;
-	}
 	.tier-icon {
 		display: inline-flex;
 		flex: none;
 		color: color-mix(in srgb, var(--c) 70%, black);
-	}
-	.tier-swatch {
-		display: inline-block;
-		flex: none;
-		width: 11px;
-		height: 11px;
-		border-radius: 3px;
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
-		vertical-align: -1px;
-	}
-	.tier-swatch.end {
-		margin-left: auto;
-		width: 14px;
-		height: 14px;
-	}
-	.menu .swatch {
-		width: 22px;
-		height: 22px;
-		padding: 0;
-		border-radius: 5px;
-	}
-	.menu .swatch:hover {
-		outline: 2px solid #1f2328;
-		outline-offset: 1px;
-	}
-	.menu .swatch.on {
-		outline: 2px solid #1f2328;
-		outline-offset: 1px;
 	}
 	.tip {
 		position: fixed;

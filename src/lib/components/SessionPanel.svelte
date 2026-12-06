@@ -1,23 +1,13 @@
 <script lang="ts">
 	import { Trash2, TriangleAlert, X } from '@lucide/svelte';
 	import { providerConflicts, sessionConflicts } from '$lib/domain/freeTime';
-	import {
-		DAY_NAMES,
-		DAY_SHORT,
-		DAYS,
-		GRID_END,
-		GRID_START,
-		carryMinuteWrap,
-		formatDays,
-		formatRange,
-		fromTimeInput,
-		toTimeInput
-	} from '$lib/domain/time';
+	import { DAY_SHORT, formatDays, formatRange } from '$lib/domain/time';
 	import type { Day, Session, Tier } from '$lib/domain/types';
 	import { displayNames } from '$lib/domain/initials';
 	import { plannerUi } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
 	import ProviderPicker from './ProviderPicker.svelte';
+	import SpanFields from './SpanFields.svelte';
 
 	let { session, onclose }: { session: Session; onclose: () => void } = $props();
 
@@ -63,32 +53,6 @@
 	const addable = $derived(students.filter((s) => !session.studentIds.includes(s.id)));
 
 	const update = (fn: (s: Session) => void) => store.updateSession(session.id, fn);
-
-	function setDays(startDay: Day, endDay: Day) {
-		update((s) => {
-			s.startDay = Math.min(startDay, endDay) as Day;
-			s.endDay = Math.max(startDay, endDay) as Day;
-		});
-	}
-
-	/** Only arrow-key steps carry into the hour; typing ":00" means :00. */
-	let stepping = false;
-
-	function setTime(which: 'start' | 'end', input: HTMLInputElement) {
-		const typed = fromTimeInput(input.value);
-		const m = typed === null ? null : stepping ? carryMinuteWrap(session[which], typed) : typed;
-		const ok =
-			m !== null &&
-			m >= GRID_START &&
-			m <= GRID_END &&
-			(which === 'start' ? m < session.end : m > session.start);
-		if (!ok) {
-			input.value = toTimeInput(session[which]);
-			return;
-		}
-		if (m !== typed) input.value = toTimeInput(m);
-		update((s) => (s[which] = m));
-	}
 </script>
 
 <div class="panel">
@@ -109,48 +73,7 @@
 		onchange={(e) => update((s) => (s.title = e.currentTarget.value.trim()))}
 	/>
 
-	<div class="row">
-		<label>
-			From
-			<select
-				value={session.startDay}
-				onchange={(e) => setDays(Number(e.currentTarget.value) as Day, session.endDay)}
-			>
-				{#each DAYS as d (d)}<option value={d}>{DAY_NAMES[d]}</option>{/each}
-			</select>
-		</label>
-		<label>
-			To
-			<select
-				value={session.endDay}
-				onchange={(e) => setDays(session.startDay, Number(e.currentTarget.value) as Day)}
-			>
-				{#each DAYS as d (d)}<option value={d}>{DAY_NAMES[d]}</option>{/each}
-			</select>
-		</label>
-	</div>
-	<div class="row">
-		<label>
-			Start
-			<input
-				type="time"
-				step="300"
-				value={toTimeInput(session.start)}
-				onkeydown={(e) => (stepping = e.key === 'ArrowUp' || e.key === 'ArrowDown')}
-				onchange={(e) => setTime('start', e.currentTarget)}
-			/>
-		</label>
-		<label>
-			End
-			<input
-				type="time"
-				step="300"
-				value={toTimeInput(session.end)}
-				onkeydown={(e) => (stepping = e.key === 'ArrowUp' || e.key === 'ArrowDown')}
-				onchange={(e) => setTime('end', e.currentTarget)}
-			/>
-		</label>
-	</div>
+	<SpanFields span={session} onchange={(patch) => update((s) => Object.assign(s, patch))} />
 
 	<section>
 		<h3>Providers</h3>
@@ -250,18 +173,6 @@
 	.title {
 		font-size: 16px;
 		font-weight: 600;
-	}
-	.row {
-		display: flex;
-		gap: 8px;
-	}
-	.row label {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: 12px;
-		color: var(--muted);
 	}
 	h3 {
 		display: flex;
