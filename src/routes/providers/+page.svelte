@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { FileDown, FileUp, LayoutGrid, Plus, Trash2 } from '@lucide/svelte';
 	import { downloadJson } from '$lib/components/download';
 	import { focusOnMount } from '$lib/components/focus';
@@ -8,11 +7,11 @@
 	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import ProviderThumbnail from '$lib/components/ProviderThumbnail.svelte';
 	import { PALETTE } from '$lib/domain/palette';
-	import { PROVIDER_ICONS, sessionsOf, studentsServedBy } from '$lib/domain/providers';
+	import { PROVIDER_ICONS, sessionsOf } from '$lib/domain/providers';
 	import { buildExport } from '$lib/domain/transfer';
 	import type { Provider } from '$lib/domain/types';
 	import { importer } from '$lib/state/importer.svelte';
-	import { plannerUi } from '$lib/state/persisted.svelte';
+	import { planFor } from '$lib/state/planFor';
 	import { store } from '$lib/state/store.svelte';
 
 	const data = $derived(store.data);
@@ -27,7 +26,7 @@
 	let newName = $state('');
 	let removing = $state<Provider | null>(null);
 	let styleFor = $state<string | null>(null);
-	/** A rename that clashed with another Provider's name, shown under its card. */
+	/** A new Provider's name that clashed with another's. */
 	let nameError = $state<{ id: string; text: string } | null>(null);
 
 	function add() {
@@ -46,17 +45,6 @@
 		nameError = null;
 	}
 
-	function rename(p: Provider, input: HTMLInputElement) {
-		if (store.renameProvider(p.id, input.value)) {
-			nameError = null;
-			return;
-		}
-		nameError = input.value.trim()
-			? { id: p.id, text: 'There’s already a Provider with that name.' }
-			: null;
-		input.value = p.name;
-	}
-
 	const today = () => new Date().toISOString().slice(0, 10);
 	const slug = (name: string) =>
 		name
@@ -70,13 +58,6 @@
 			filename,
 			buildExport(store.data, { includeCaseload: false, scheduleIds: [], providerIds })
 		);
-	}
-
-	function planFor(p: Provider) {
-		plannerUi.planningFor = p.id === data.meId ? '' : p.id;
-		plannerUi.selected = [];
-		plannerUi.sessionIds = [];
-		goto('/planner');
 	}
 </script>
 
@@ -106,7 +87,7 @@
 	<div class="cards">
 		{#each providers as p (p.id)}
 			{@const sessions = sessionsOf(p.id, data.sessions)}
-			{@const students = studentsServedBy(p.id, data.sessions).size}
+			{@const students = p.assigned.length}
 			{@const isMe = p.id === data.meId}
 			<div class="card" style:--c={p.color}>
 				<div class="top">
@@ -154,27 +135,18 @@
 							</div>
 						{/snippet}
 					</Popover>
-					<input
-						class="name"
-						value={p.name}
-						aria-label="{p.name}’s name"
-						onchange={(e) => rename(p, e.currentTarget)}
-						onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-					/>
+					<!-- The link covers the whole card; the buttons sit above it. -->
+					<a class="name open" href="/providers/{p.id}">{p.name}</a>
 					{#if isMe}<span class="you">You</span>{/if}
 				</div>
-				{#if nameError?.id === p.id}<p class="error">{nameError.text}</p>{/if}
 				<div class="bottom">
 					<div class="muted meta">
-						{sessions.length} Session{sessions.length === 1 ? '' : 's'} · {students} Student{students ===
-						1
-							? ''
-							: 's'}
+						{students} on Caseload · {sessions.length} Session{sessions.length === 1 ? '' : 's'}
 					</div>
 					<ProviderThumbnail provider={p} {sessions} />
 				</div>
 				<div class="row">
-					<button class="plan" onclick={() => planFor(p)}>
+					<button class="plan" onclick={() => planFor(p.id)}>
 						<LayoutGrid size={14} /> Plan for {isMe ? 'me' : p.name}
 					</button>
 					<div class="tools">
@@ -268,6 +240,7 @@
 		gap: 12px;
 	}
 	.card {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -302,13 +275,31 @@
 		min-width: 0;
 		font-weight: 600;
 		font-size: 15px;
-		border-color: transparent;
-		background: transparent;
+		color: inherit;
+		text-decoration: none;
+		overflow-wrap: anywhere;
 	}
-	.name:hover,
-	.name:focus {
-		border-color: var(--line);
-		background: white;
+	.open::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+	.open:focus-visible {
+		outline: none;
+	}
+	.card:has(.open:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.card:hover {
+		box-shadow: 0 2px 10px rgb(0 0 0 / 0.07);
+	}
+	/* Above the card's link, so they stay clickable. */
+	.card :global(.popover-anchor),
+	.row {
+		position: relative;
+		z-index: 1;
 	}
 	.you {
 		font-size: 11px;

@@ -14,31 +14,57 @@
 	import GettingStarted from '$lib/components/GettingStarted.svelte';
 	import HelpDialog from '$lib/components/HelpDialog.svelte';
 	import ImportDialog from '$lib/components/ImportDialog.svelte';
+	import DroppedProtectedTime from '$lib/components/DroppedProtectedTime.svelte';
 	import SpreadsheetDialog from '$lib/components/SpreadsheetDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import NamePrompt from '$lib/components/NamePrompt.svelte';
 	import { handleUndoKeys } from '$lib/components/shortcuts';
+	import { folderDrag, folderDrop } from '$lib/components/folderDrag.svelte';
+	import { folderHref, folderPath } from '$lib/domain/folders';
 	import type { AppData } from '$lib/domain/types';
 	import { importer } from '$lib/state/importer.svelte';
 	import { onboarding } from '$lib/state/persisted.svelte';
 	import { store } from '$lib/state/store.svelte';
+	import { loadAnalytics } from '$lib/analytics';
+	import { onMount } from 'svelte';
+
+	onMount(loadAnalytics);
 
 	let { children } = $props();
 
 	const links = [
-		{ href: '/caseload', label: 'Caseload', icon: Users },
+		{ href: '/roster', label: 'Roster', icon: Users },
 		{ href: '/providers', label: 'Providers', icon: Contact },
 		{ href: '/schedules', label: 'Schedules', icon: CalendarRange },
 		{ href: '/planner', label: 'Planner', icon: LayoutGrid }
 	];
 
-	type Crumb = { label: string; href?: string };
+	/** `folder` is set on crumbs for the Schedules page or a Folder, which cards can be dropped on. */
+	type Crumb = { label: string; href?: string; folder?: { id: string | null; color?: string } };
+	/** Schedules, then each Folder down to `folderId`, all as links. */
+	const folderCrumbs = (folderId: string | null): Crumb[] => [
+		{ label: 'Schedules', href: '/schedules', folder: { id: null } },
+		...folderPath(store.data.folders, folderId).map((f) => ({
+			label: f.name,
+			href: folderHref(f.id),
+			folder: { id: f.id, color: f.color }
+		}))
+	];
 	const crumbs = $derived.by((): Crumb[] => {
 		const path = page.url.pathname;
+		if (path.startsWith('/schedules/folder/')) {
+			const id = decodeURIComponent(path.slice('/schedules/folder/'.length));
+			return folderCrumbs(id);
+		}
+		if (path.startsWith('/providers/')) {
+			const id = decodeURIComponent(path.slice('/providers/'.length));
+			const name = store.data.providers.find((p) => p.id === id)?.name ?? 'Provider';
+			return [{ label: 'Providers', href: '/providers' }, { label: name }];
+		}
 		if (path.startsWith('/schedules/')) {
 			const id = decodeURIComponent(path.slice('/schedules/'.length));
-			const name = store.data.schedules.find((s) => s.id === id)?.name ?? 'Schedule';
-			return [{ label: 'Schedules', href: '/schedules' }, { label: name }];
+			const schedule = store.data.schedules.find((s) => s.id === id);
+			return [...folderCrumbs(schedule?.folderId ?? null), { label: schedule?.name ?? 'Schedule' }];
 		}
 		const tab = (
 			{ '/settings/about': 'About', '/settings/privacy': 'Privacy' } as Record<string, string>
@@ -82,7 +108,7 @@
 </script>
 
 <svelte:head>
-	<title>{crumbs.at(-1) ? `${crumbs.at(-1)!.label} · ` : ''}Service Scheduler</title>
+	<title>{crumbs.at(-1) ? `${crumbs.at(-1)!.label} · ` : ''}Special Ed Scheduler</title>
 </svelte:head>
 
 <!-- The welcome pages stand on their own, without the app around them. -->
@@ -101,9 +127,9 @@
 			if (!e.currentTarget.contains(e.relatedTarget as Node | null)) collapseNow();
 		}}
 	>
-		<a class="item brand" href="/caseload" onclick={collapseNow}>
+		<a class="item brand" href="/roster" onclick={collapseNow}>
 			<span class="glyph"><img src="/favicon.svg" alt="" width="28" height="28" /></span>
-			<span class="label">Service Scheduler</span>
+			<span class="label">Special Ed Scheduler</span>
 		</a>
 		{#each links as { href, label, icon: Icon } (href)}
 			<a
@@ -152,8 +178,19 @@
 					{#each crumbs as crumb, i (i)}
 						<li>
 							{#if i > 0}<ChevronRight size={14} aria-hidden="true" />{/if}
+							{#if crumb.folder?.color}
+								<span class="dot" style:background={crumb.folder.color} aria-hidden="true"></span>
+							{/if}
 							{#if crumb.href && i < crumbs.length - 1}
-								<a href={crumb.href}>{crumb.label}</a>
+								{#if crumb.folder}
+									<a
+										href={crumb.href}
+										class:target={folderDrag.over === (crumb.folder.id ?? '__top__')}
+										use:folderDrop={crumb.folder.id}>{crumb.label}</a
+									>
+								{:else}
+									<a href={crumb.href}>{crumb.label}</a>
+								{/if}
 							{:else}
 								<span aria-current="page">{crumb.label}</span>
 							{/if}
@@ -197,7 +234,7 @@
 
 {#if dragDepth > 0}
 	<div class="dropzone">
-		<div><FileUp size={28} /> Drop a Service Scheduler file or a Spreadsheet to import it</div>
+		<div><FileUp size={28} /> Drop a Special Ed Scheduler file or a Spreadsheet to import it</div>
 	</div>
 {/if}
 
@@ -205,6 +242,7 @@
 	<ImportDialog
 		file={importer.pending.file}
 		filename={importer.pending.filename}
+		dropped={importer.pending.dropped}
 		onclose={() => (importer.pending = null)}
 	/>
 {/if}
@@ -233,7 +271,25 @@
 			Everything here now ({summary(store.data)}) will be replaced by
 			<strong>{backup.filename}</strong> ({summary(backup.data)}).
 		</p>
+		{#if backup.dropped.length}
+			<DroppedProtectedTime names={backup.dropped} verb="will be left out" />
+		{/if}
 		<p class="muted">You can undo this right after.</p>
+	</Modal>
+{/if}
+
+{#if store.droppedProtected.length}
+	<Modal
+		title="Protected Time has been removed"
+		confirmLabel="OK"
+		onconfirm={() => (store.droppedProtected = [])}
+		oncancel={() => (store.droppedProtected = [])}
+	>
+		<DroppedProtectedTime names={store.droppedProtected} />
+		<p class="muted">
+			Each Block in a Schedule now has its own Kind (Busy, Non-preferred or Normal), its own color
+			and an optional Label.
+		</p>
 	</Modal>
 {/if}
 
@@ -383,6 +439,18 @@
 		color: var(--text);
 		text-decoration: underline;
 		text-underline-offset: 4px;
+	}
+	.crumbs a.target {
+		color: var(--text);
+		background: var(--accent-soft);
+		outline: 2px solid var(--accent);
+		border-radius: 4px;
+	}
+	.crumbs .dot {
+		width: 9px;
+		height: 9px;
+		border-radius: 3px;
+		flex: none;
 	}
 	.crumbs [aria-current='page'] {
 		color: var(--text);

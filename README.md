@@ -1,4 +1,4 @@
-# Service Scheduler
+# Special Ed Scheduler
 
 Layer the weekly Schedules that constrain a Provider's Caseload (school hours, recess, lunch, class blocks) and book Sessions into the time Students have free in common. Vocabulary lives in [CONTEXT.md](./CONTEXT.md); decisions in [docs/adr](./docs/adr).
 

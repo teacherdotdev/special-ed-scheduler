@@ -7,7 +7,7 @@
 <header>
 	<a class="wordmark" href="/welcome">
 		<img src="/favicon.svg" alt="" width="32" height="32" />
-		Service Scheduler
+		Special Ed Scheduler
 	</a>
 	<nav aria-label="Site">{@render children?.()}</nav>
 </header>

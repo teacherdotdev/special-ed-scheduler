@@ -12,14 +12,12 @@
 		subtitle?: string;
 		/** A Session's worst Conflict, outlined red for Busy or yellow for Non-preferred. */
 		conflict?: Tier;
-		/** The kind of time a Window marks, drawn in its stripes. */
+		/** A Window's tier: striped in its color when Busy, a pale tint when Non-preferred. */
 		tier?: Tier;
 		/** Icon names shown before the title, e.g. a Session's Providers. */
 		icons?: string[];
 		/** Drawn faded, as context rather than the focus. */
 		muted?: boolean;
-		/** Drawn with a dashed border, e.g. a Window of Protected Time. */
-		dashed?: boolean;
 		/** One line each beneath the subtitle, e.g. a Session's Students with their details. */
 		lines?: { name: string; details: string[] }[];
 	}
@@ -31,6 +29,17 @@
 		busy: number;
 		/** How many are Non-preferred here and not Busy. */
 		nonPreferred: number;
+	}
+
+	/**
+	 * A Block drawn faded behind the items for reference, such as another
+	 * Schedule's while drawing, or a Normal Block in the Planner. It can't be touched.
+	 */
+	export interface OverlayBlock extends GridRect {
+		key: string;
+		color: string;
+		tier: Tier;
+		name: string;
 	}
 
 	/**
@@ -60,17 +69,10 @@
 		SplitSquareVertical,
 		Trash2,
 		CalendarMinus,
-		TriangleAlert
+		TriangleAlert,
+		Ban
 	} from '@lucide/svelte';
-	import type { Block } from '$lib/domain/freeTime';
-	import {
-		NON_PREFERRED_COLOR,
-		PROTECTED_COLOR,
-		busyFill,
-		nonPreferredFill,
-		textOn,
-		tierFill
-	} from '$lib/domain/palette';
+	import { NON_PREFERRED_COLOR, busyFill, nonPreferredFill, textOn } from '$lib/domain/palette';
 	import { applySpanAction, mergeAdditions, mergeCheck } from '$lib/domain/spans';
 	import {
 		WHOLE_DAY_VIEW,
@@ -103,8 +105,8 @@
 		noun: string;
 		variant: 'window' | 'session';
 		background?: BackgroundSegment[][];
-		/** Time outlined as always free, e.g. Protected Time; stacked days come as one block. */
-		outlines?: Block[];
+		/** Other Schedules' Windows, shown for reference behind the items. */
+		overlay?: OverlayBlock[];
 		tooltip?: (day: Day, minute: Minute) => string[] | null;
 		/** Extra reason a geometrically mergeable selection can't merge (e.g. different Students). */
 		mergeBlocker?: (ids: string[]) => string | null;
@@ -122,6 +124,8 @@
 		onduplicate: (copies: RectChange[]) => void;
 		ondelete: (ids: string[]) => void;
 		onmerge: (ids: string[], rect: GridRect) => void;
+		/** The part of the day shown, bindable so a page can keep its zoom across visits. */
+		view?: View | null;
 	}
 
 	let {
@@ -131,7 +135,7 @@
 		noun,
 		variant,
 		background,
-		outlines = [],
+		overlay = [],
 		tooltip,
 		mergeBlocker,
 		onselect,
@@ -141,7 +145,8 @@
 		onmenu,
 		onduplicate,
 		ondelete,
-		onmerge
+		onmerge,
+		view = $bindable(null)
 	}: Props = $props();
 
 	const RANGE = GRID_END - GRID_START;
@@ -154,11 +159,6 @@
 	const TRACK_BORDER = 2;
 	/** The week always fits the height it's given: rows share it, squishing blocks if need be. */
 	const ROW_H = $derived(Math.max(24, (viewportH - HEADER_H - TRACK_BORDER) / 5));
-	/**
-	 * Sessions carry their Students in full, so the Planner opens zoomed in to
-	 * this many pixels an hour to wrap less. Windows open on the whole day.
-	 */
-	const HOUR_W = 200;
 	const PAD = 8;
 	const LANE = 8;
 	const BAND_GAP = 3;
@@ -171,13 +171,17 @@
 	let root: HTMLDivElement | undefined = $state();
 	let scroller: HTMLDivElement | undefined = $state();
 
-	/** The part of the day shown across the width; null until the grid has been measured. */
-	let view = $state<View | null>(null);
+	/** The part of the day shown across the width; null until the grid has been measured or a saved one is given. */
 	$effect(() => {
-		if (view || viewportW === 0) return;
-		view = sessions
-			? clampView({ start: GRID_START, end: GRID_START + (viewportW / HOUR_W) * 60 })
-			: WHOLE_DAY_VIEW;
+		if (viewportW === 0) return;
+		if (view) {
+			// A saved view from before the day's range changed still has to fit.
+			const fitted = clampView(view);
+			if (fitted.start !== view.start || fitted.end !== view.end) view = fitted;
+			return;
+		}
+		// Both the Planner and the editor open on the whole day.
+		view = WHOLE_DAY_VIEW;
 	});
 	const canvasW = $derived(view ? dayWidth(view, viewportW) : viewportW);
 
@@ -713,19 +717,26 @@
 
 	const menuItem = $derived(menu ? items.find((i) => i.id === menu!.id) : undefined);
 	const multiDay = $derived(menuItem ? menuItem.startDay !== menuItem.endDay : false);
-	const menuActions = $derived.by(() => {
+	interface MenuEntry {
+		action: MenuChoice;
+		icon: typeof Trash2;
+		label: string;
+		disabled: string | null;
+	}
+
+	const menuActions = $derived.by((): MenuEntry[] => {
 		if (!menu) return [];
 		if (menu.multi) {
 			const n = selectedIds.length;
 			return [
 				{
-					action: 'merge' as const,
+					action: 'merge',
 					icon: Combine,
 					label: `Merge ${n} ${noun}s`,
 					disabled: mergeReason
 				},
 				{
-					action: 'deleteAll' as const,
+					action: 'deleteAll',
 					icon: Trash2,
 					label: `Delete ${n} ${noun}s`,
 					disabled: null
@@ -736,7 +747,12 @@
 		return [
 			...(multiDay
 				? [
-						{ action: 'detach' as const, icon: Scissors, label: `Detach ${day}`, disabled: null },
+						{
+							action: 'detach' as const,
+							icon: Scissors,
+							label: `Detach ${day}`,
+							disabled: null
+						},
 						{
 							action: 'split' as const,
 							icon: SplitSquareVertical,
@@ -751,7 +767,7 @@
 						}
 					]
 				: []),
-			{ action: 'delete' as const, icon: Trash2, label: `Delete ${noun}`, disabled: null }
+			{ action: 'delete', icon: Trash2, label: `Delete ${noun}`, disabled: null }
 		];
 	});
 </script>
@@ -834,16 +850,19 @@
 						{/each}
 					{/if}
 
-					{#each outlines as block (`${block.startDay}-${block.start}-${block.end}`)}
+					{#each overlay as o (o.key)}
 						<div
-							class="outline"
-							style:top="{block.startDay * ROW_H}px"
-							style:height="{(block.endDay - block.startDay + 1) * ROW_H}px"
-							style:left="{pct(block.start)}%"
-							style:width="{pct(block.end) - pct(block.start)}%"
-							style:border-color={PROTECTED_COLOR}
-							style:background-color="color-mix(in srgb, {PROTECTED_COLOR} 10%, transparent)"
-						></div>
+							class="overlay"
+							class:busy={o.tier === 'busy'}
+							class:normal={o.tier === 'normal'}
+							style:--c={o.color}
+							style:top="{o.startDay * ROW_H + PAD}px"
+							style:height="{(o.endDay - o.startDay + 1) * ROW_H - 2 * PAD}px"
+							style:left="{pct(o.start)}%"
+							style:width="{pct(o.end) - pct(o.start)}%"
+						>
+							<span>{o.name}</span>
+						</div>
 					{/each}
 
 					{#each shown as item (item.id)}
@@ -851,6 +870,8 @@
 						{@const isSelected = selected.has(item.id) && !item.look}
 						<div
 							class="item {variant}"
+							class:busy={item.tier === 'busy'}
+							class:normal={item.tier === 'normal'}
 							class:selected={isSelected || item.look === 'copy'}
 							class:cornered={isSelected && editable && selectedIds.length === 1}
 							class:copying={item.look === 'copy'}
@@ -860,11 +881,8 @@
 							class:conflict={!!item.conflict}
 							class:non-preferred-conflict={item.conflict === 'nonPreferred'}
 							class:muted={item.muted}
-							class:dashed={item.dashed}
 							data-item={item.id}
 							style:--c={item.color}
-							class:tiered={item.tier && !item.dashed}
-							style:--fill={item.tier ? tierFill(item.tier) : undefined}
 							style:--fg={variant === 'session' ? textOn(item.color) : undefined}
 							style:left="{pct(item.start)}%"
 							style:width="{pct(item.end) - pct(item.start)}%"
@@ -874,6 +892,12 @@
 						>
 							<div class="content" class:overflowing={hidden[item.id]} {@attach fit(item)}>
 								<div class="label">
+									{#if item.tier === 'busy'}<span class="tier-icon" title="Busy"
+											><Ban size={12} /></span
+										>{:else if item.tier === 'nonPreferred'}<span
+											class="tier-icon"
+											title="Non-preferred"><TriangleAlert size={12} /></span
+										>{/if}
 									{#if item.conflict}<TriangleAlert size={12} />{/if}
 									{#each item.icons ?? [] as icon, i (i)}<PropertyIcon
 											name={icon}
@@ -933,7 +957,7 @@
 	</div>
 
 	{#if view}
-		<MiniMap {view} {background} {outlines} {items} {variant} onview={(v) => (view = v)} />
+		<MiniMap {view} {background} {items} {variant} onview={(v) => (view = v)} />
 	{/if}
 
 	{#if menu}
@@ -945,7 +969,7 @@
 			tabindex="-1"
 			onpointerleave={() => (menuHover = null)}
 		>
-			{#each menuActions as a (a.action)}
+			{#snippet entry(a: MenuEntry)}
 				<button
 					role="menuitem"
 					class:danger={a.action === 'delete' || a.action === 'deleteAll'}
@@ -959,7 +983,8 @@
 					{a.label}
 				</button>
 				{#if a.disabled}<div class="why">{a.disabled}</div>{/if}
-			{/each}
+			{/snippet}
+			{#each menuActions as a (a.action)}{@render entry(a)}{/each}
 		</div>
 	{/if}
 
@@ -1031,8 +1056,10 @@
 		font-weight: 600;
 		color: var(--muted);
 	}
+	/* Blocks stack by size, and a busy week runs their z-index past the panels'; keep it in here. */
 	.track {
 		position: relative;
+		isolation: isolate;
 		box-sizing: content-box;
 		cursor: default;
 		border: 1px solid var(--line-strong);
@@ -1077,6 +1104,44 @@
 		pointer-events: none;
 		opacity: 0.9;
 	}
+	/* Another Schedule's Window: faint, dashed and untouchable, named at the bottom so this Schedule's Windows can sit on top. */
+	.overlay {
+		position: absolute;
+		box-sizing: border-box;
+		pointer-events: none;
+		z-index: 1;
+		display: flex;
+		align-items: flex-end;
+		overflow: hidden;
+		border: 1px dashed color-mix(in srgb, var(--c) 55%, white);
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--c) 8%, white);
+		font-size: 11px;
+		color: color-mix(in srgb, var(--c) 45%, #6b7079);
+		opacity: 0.85;
+	}
+	.overlay.busy {
+		background: repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--c) 11%, white) 0 6px,
+			color-mix(in srgb, var(--c) 4%, white) 6px 12px
+		);
+	}
+	/* A Normal Block is only an outline, named at the top, so shading shows through. */
+	.overlay.normal {
+		align-items: flex-start;
+		background: none;
+		border: 1.5px dashed color-mix(in srgb, var(--c) 75%, white);
+		color: color-mix(in srgb, var(--c) 60%, #1f2328);
+		opacity: 1;
+	}
+	.overlay span {
+		padding: 1px 5px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		opacity: 0.85;
+	}
 	.item {
 		position: absolute;
 		box-sizing: border-box;
@@ -1101,13 +1166,19 @@
 		border-left: 4px solid var(--c);
 		color: #1f2328;
 	}
-	.item.window.tiered {
-		background: var(--fill);
-		border-left-color: var(--c);
+	/* Busy Windows are striped in their own color, everywhere they're drawn. */
+	.item.window.busy {
+		background: repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--c) 34%, white) 0 6px,
+			color-mix(in srgb, var(--c) 16%, white) 6px 12px
+		);
 	}
-	.item.window.dashed {
-		background: color-mix(in srgb, var(--c) 10%, white);
-		border: 2px dashed var(--c);
+	/* Normal Blocks are only there for context: a faint tint behind a dashed edge. */
+	.item.window.normal {
+		background: color-mix(in srgb, var(--c) 9%, white);
+		border: 1.5px dashed color-mix(in srgb, var(--c) 70%, white);
+		border-left: 4px dashed var(--c);
 	}
 	/* A Session is its Provider's color through and through. */
 	.item.session {
@@ -1402,6 +1473,11 @@
 	}
 	.menu .danger {
 		color: #c62a2f;
+	}
+	.tier-icon {
+		display: inline-flex;
+		flex: none;
+		color: color-mix(in srgb, var(--c) 70%, black);
 	}
 	.tip {
 		position: fixed;

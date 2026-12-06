@@ -23,7 +23,7 @@
 		if (blocked) return;
 		if (needsName) store.setMe(name);
 		onboarding.showChecklist = true;
-		goto('/caseload');
+		goto('/roster');
 	}
 
 	function next() {
@@ -32,7 +32,7 @@
 	}
 </script>
 
-<svelte:head><title>Get started · Service Scheduler</title></svelte:head>
+<svelte:head><title>Get started · Special Ed Scheduler</title></svelte:head>
 
 <svelte:window
 	onkeydown={(e) => {
@@ -45,7 +45,7 @@
 
 <div class="tour">
 	<WelcomeHeader>
-		<a href="/caseload" onclick={() => (onboarding.showChecklist = true)}>Skip the tour</a>
+		<a href="/roster" onclick={() => (onboarding.showChecklist = true)}>Skip the tour</a>
 	</WelcomeHeader>
 
 	<main>

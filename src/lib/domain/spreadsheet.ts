@@ -1,6 +1,8 @@
+import { assign } from './providers';
 import { normalizeText } from './audience';
+import { parseMinutes } from './minutes';
 import { findOption, hasOptions, inOptionOrder, newProperty, withOption } from './options';
-import type { AppData, Property, PropertyType, PropertyValue } from './types';
+import type { AppData, Property, PropertyType, PropertyValue, Provider } from './types';
 
 /**
  * A Spreadsheet's sheet once read: its header row and the rows below it, every
@@ -153,7 +155,9 @@ export type Destination =
 	| { kind: 'firstName' }
 	| { kind: 'lastName' }
 	| { kind: 'property'; propertyId: string }
-	| { kind: 'new'; name: string };
+	| { kind: 'new'; name: string }
+	/** A Provider's Required Minutes, read in that Provider's period (ADR 0008). */
+	| { kind: 'minutes'; providerId: string };
 
 export interface ColumnSetup {
 	destination: Destination;
@@ -169,10 +173,13 @@ export interface Mapping {
 	nameOrder: 'firstLast' | 'lastFirst';
 }
 
-const simplify = (header: string) => normalizeText(header).replace(/[\s_.-]+/g, ' ');
+/** A header to match on: no case, spacing or punctuation, and no unit in brackets after it. */
+const simplify = (header: string) =>
+	normalizeText(header.replace(/\s*\([^)]*\)\s*$/, '')).replace(/[\s_.-]+/g, ' ');
 const NAME = ['name', 'student', 'student name', 'full name', 'student full name'];
 const FIRST = ['first', 'first name', 'firstname', 'given name', 'student first name'];
 const LAST = ['last', 'last name', 'lastname', 'surname', 'family name', 'student last name'];
+const MINUTES = ['minutes', 'required minutes', 'service minutes', 'iep minutes', 'min'];
 
 export function columnValues(table: Table, column: number, rows?: number[]): string[] {
 	return (rows ?? table.rows.map((_, i) => i)).map((i) => table.rows[i][column]);
@@ -182,8 +189,19 @@ export function columnValues(table: Table, column: number, rows?: number[]): str
  * Columns start matched to Name (or First and Last), or to the Property with
  * their header's name; the rest start skipped. Each gets a guessed type.
  */
-export function guessMapping(table: Table, properties: Property[]): Mapping {
+export function guessMapping(
+	table: Table,
+	properties: Property[],
+	providers: Pick<Provider, 'id' | 'name'>[] = [],
+	meId: string | null = null
+): Mapping {
 	const headers = table.headers.map(simplify);
+	// "Minutes" is Me's; "Ana minutes" or "Minutes Ana" is Ana's.
+	const minutesFor = (h: string) =>
+		(MINUTES.includes(h) ? providers.find((p) => p.id === meId) : undefined) ??
+		providers.find((p) =>
+			[`${simplify(p.name)} minutes`, `minutes ${simplify(p.name)}`].includes(h)
+		);
 	const nameAt = headers.findIndex((h) => NAME.includes(h));
 	const used = new Set<string>();
 	const columns = headers.map((h, i): ColumnSetup => {
@@ -195,6 +213,11 @@ export function guessMapping(table: Table, properties: Property[]): Mapping {
 		if (i === nameAt) return setup({ kind: 'name' });
 		if (nameAt < 0 && FIRST.includes(h)) return setup({ kind: 'firstName' });
 		if (nameAt < 0 && LAST.includes(h)) return setup({ kind: 'lastName' });
+		const provider = minutesFor(h);
+		if (provider && !used.has(provider.id)) {
+			used.add(provider.id);
+			return setup({ kind: 'minutes', providerId: provider.id });
+		}
 		const match = properties.find((p) => !used.has(p.id) && normalizeText(p.name) === h);
 		if (match) {
 			used.add(match.id);
@@ -256,6 +279,21 @@ export function columnReport(
 ): ColumnReport {
 	const conversion = { ...setup.conversion, type: typeOf(setup, properties) };
 	const cells = nonBlank(columnValues(table, column, rows));
+	if (setup.destination.kind === 'minutes') {
+		const misfits = new Map<string, number>();
+		for (const raw of cells)
+			if (parseMinutes(raw) === 'invalid') misfits.set(raw, (misfits.get(raw) ?? 0) + 1);
+		return {
+			samples: [...new Set(cells)].slice(0, 5).map((raw) => {
+				const n = parseMinutes(raw);
+				return n === 'invalid'
+					? { raw, misfit: true }
+					: { raw, value: n === undefined ? undefined : String(n), misfit: false };
+			}),
+			newOptions: [],
+			misfits: [...misfits].map(([value, count]) => ({ value, count }))
+		};
+	}
 	const samples = [...new Set(cells)].slice(0, 5).map((raw) => {
 		const { value, misfit } = convertCell(raw, conversion);
 		return { raw, value, misfit: !!misfit };
@@ -335,6 +373,12 @@ function problemsWith(data: AppData, mapping: Mapping): string[] {
 	for (const p of data.properties)
 		if (matched.filter((id) => id === p.id).length > 1)
 			problems.push(`Two columns are matched to “${p.name}”.`);
+	const minutes = mapping.columns.flatMap((c) =>
+		c.destination.kind === 'minutes' ? [c.destination.providerId] : []
+	);
+	for (const p of data.providers)
+		if (minutes.filter((id) => id === p.id).length > 1)
+			problems.push(`Two columns are matched to Minutes for ${p.name}.`);
 	return problems;
 }
 
@@ -402,6 +446,21 @@ export function applySpreadsheet(
 			} else values[p.id] = value;
 		});
 		return { id: newId(), name, values };
+	});
+
+	// Required Minutes, as entered in each Provider's period. Only Students on a
+	// Caseload have them, so a Student given some is Assigned (ADR 0010).
+	mapping.columns.forEach((c, i) => {
+		const d = c.destination;
+		if (d.kind !== 'minutes') return;
+		const provider = data.providers.find((p) => p.id === d.providerId);
+		if (!provider) return;
+		plan.students.forEach(({ row }, k) => {
+			const n = parseMinutes(table.rows[row][i]);
+			if (typeof n !== 'number') return;
+			provider.requiredMinutes[added[k].id] = n;
+			assign(provider, [added[k].id]);
+		});
 	});
 
 	// Options are complete only now, so Multi-selects can be put in Option order.

@@ -2,24 +2,22 @@ import { matchesAudience } from './audience';
 import { intersect, overlaps, subtract, union, type Interval } from './intervals';
 import { coversDay } from './spans';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Day, Schedule, Session, Span, Student, Tier } from './types';
+import type {
+	AppData,
+	BlockingTier,
+	Day,
+	Schedule,
+	Session,
+	Span,
+	Student,
+	Tier,
+	Window
+} from './types';
 
 const WHOLE_DAY: Interval[] = [[GRID_START, GRID_END]];
 
 export function spansOnDay(spans: Span[], day: Day): Interval[] {
 	return union(spans.filter((s) => coversDay(s, day)).map((s) => [s.start, s.end] as Interval));
-}
-
-/** The time a Student's Protected Time keeps free on a day, whatever else covers it. */
-export function protectedTime(student: Student, schedules: Schedule[], day: Day): Interval[] {
-	return intersect(
-		WHOLE_DAY,
-		union(
-			...schedulesFor(student, schedules)
-				.filter((s) => s.kind === 'protected')
-				.map((s) => spansOnDay(s.windows, day))
-		)
-	);
 }
 
 export function schedulesFor(student: Student, schedules: Schedule[]): Schedule[] {
@@ -30,11 +28,71 @@ export function sessionsFor(studentId: string, sessions: Session[]): Session[] {
 	return sessions.filter((s) => s.studentIds.includes(studentId));
 }
 
-/** The time a Schedule of one kind marks on a day, less any time kept free. */
-function tierTime(schedule: Schedule, tier: Tier, day: Day, kept: Interval[]): Interval[] {
-	if (schedule.kind !== tier) return [];
-	return subtract(spansOnDay(schedule.windows, day), kept);
+/** What each Kind of Block is called. */
+export const KIND_NAMES: Record<Tier, string> = {
+	busy: 'Busy',
+	nonPreferred: 'Non-preferred',
+	normal: 'Normal'
+};
+
+/** What a Block goes by: its Label, or its Schedule's name. */
+export function windowName(window: Window, schedule: Schedule): string {
+	return window.label.trim() || schedule.name || 'Untitled schedule';
 }
+
+/** One Window of a Student's Schedules on a day, clipped to the day shown. */
+export interface Marked {
+	scheduleId: string;
+	name: string;
+	color: string;
+	tier: Tier;
+	start: number;
+	end: number;
+}
+
+/** Every Window marking time for a Student on a day. */
+export function markedFor(student: Student, schedules: Schedule[], day: Day): Marked[] {
+	return schedulesFor(student, schedules).flatMap((s) =>
+		s.windows
+			.filter((w) => coversDay(w, day))
+			.flatMap((w) =>
+				intersect(WHOLE_DAY, [[w.start, w.end]]).map(([start, end]) => ({
+					scheduleId: s.id,
+					name: windowName(w, s),
+					color: w.color,
+					tier: w.tier,
+					start,
+					end
+				}))
+			)
+	);
+}
+
+/** A Normal Block shown in the Planner, with the selected Students it applies to. */
+export interface NormalBlock {
+	scheduleId: string;
+	block: Window;
+	/** Its Label, or its Schedule's name. */
+	name: string;
+	studentIds: string[];
+}
+
+/**
+ * Every Normal Block that applies to at least one of the Students, in Schedule
+ * order, with which of them it applies to (ADR 0012).
+ */
+export function normalBlocksFor(students: Student[], schedules: Schedule[]): NormalBlock[] {
+	return schedules.flatMap((s) => {
+		const studentIds = students.filter((st) => matchesAudience(st, s.audience)).map((st) => st.id);
+		if (!studentIds.length) return [];
+		return s.windows
+			.filter((w) => w.tier === 'normal')
+			.map((block) => ({ scheduleId: s.id, block, name: windowName(block, s), studentIds }));
+	});
+}
+
+const intervalsOf = (marked: Marked[], tier: BlockingTier): Interval[] =>
+	union(marked.filter((m) => m.tier === tier).map((m) => [m.start, m.end] as Interval));
 
 /** One Student's Schedules resolved on their own: where they're Busy, and where only Non-preferred. */
 export interface Resolved {
@@ -43,24 +101,21 @@ export interface Resolved {
 }
 
 /**
- * Resolve one Student's Schedules for a day: Protected Time over Busy over
- * Non-preferred. However many Schedules overlap, the Student is Busy once.
- * Only the Student's own Protected Time frees their time (ADR 0006).
+ * Resolve one Student's Windows for a day: Busy over Non-preferred. However
+ * many Windows overlap, the Student is Busy once.
  */
 export function resolveStudent(student: Student, schedules: Schedule[], day: Day): Resolved {
-	const mine = schedulesFor(student, schedules);
-	const kept = protectedTime(student, schedules, day);
-	const busy = union(...mine.map((s) => tierTime(s, 'busy', day, kept)));
-	const nonPreferred = subtract(
-		union(...mine.map((s) => tierTime(s, 'nonPreferred', day, kept))),
-		busy
-	);
-	return { busy, nonPreferred };
+	return resolveMarked(markedFor(student, schedules, day));
+}
+
+function resolveMarked(marked: Marked[]): Resolved {
+	const busy = intervalsOf(marked, 'busy');
+	return { busy, nonPreferred: subtract(intervalsOf(marked, 'nonPreferred'), busy) };
 }
 
 /**
- * Time outside every Busy and Non-preferred Schedule, plus Protected Time, less
- * Sessions. A Student with no Schedules is free all day.
+ * Time outside every Busy and Non-preferred Window, less Sessions. A Student
+ * with no Schedules is free all day.
  */
 export function freeTime(
 	student: Student,
@@ -97,7 +152,8 @@ export interface Layer {
 /**
  * Split a day into segments by how many selected Students are Busy or
  * Non-preferred, for the Planner. Each Student is resolved on their own first,
- * so a Student under two Schedules still counts once.
+ * so a Student under two Schedules still counts once. What blocks them is named
+ * on hover, not here.
  */
 export function plannerLayers(students: Student[], schedules: Schedule[], day: Day): Layer[] {
 	const resolved = students.map((st) => resolveStudent(st, schedules, day));
@@ -123,7 +179,7 @@ export function plannerLayers(students: Student[], schedules: Schedule[], day: D
 }
 
 /** Busy: Busy time or another Session. Non-preferred: only Non-preferred time. */
-export type ConflictLevel = Tier;
+export type ConflictLevel = BlockingTier;
 
 export interface Blocker {
 	label: string;
@@ -141,10 +197,18 @@ export function blockersFor(
 	options: { excludeSessionId?: string } = {}
 ): Blocker[] {
 	const out: Blocker[] = [];
-	const kept = protectedTime(student, data.schedules, day);
+	const seen = new Set<string>();
 	for (const s of schedulesFor(student, data.schedules)) {
-		if (s.kind === 'protected' || !overlaps(tierTime(s, s.kind, day, kept), [range])) continue;
-		out.push({ label: s.name || 'Untitled schedule', kind: 'schedule', id: s.id, level: s.kind });
+		for (const w of s.windows) {
+			// A Normal Block is there for context; it never keeps anyone from being seen.
+			if (w.tier === 'normal' || !overlaps(spansOnDay([w], day), [range])) continue;
+			const name = windowName(w, s);
+			const label = w.label.trim() ? `${name} (${s.name || 'Untitled schedule'})` : name;
+			const key = `${s.id}|${label}|${w.tier}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push({ label, kind: 'schedule', id: s.id, level: w.tier });
+		}
 	}
 	for (const s of sessionsFor(student.id, data.sessions)) {
 		if (s.id === options.excludeSessionId) continue;
@@ -162,7 +226,7 @@ export interface Conflict {
 
 /**
  * A Session conflicts wherever it covers time that isn't one of its Students'
- * Free Time. Each Student's own Protected Time frees only them.
+ * Free Time.
  */
 export function sessionConflicts(session: Session, data: AppData): Conflict[] {
 	const out: Conflict[] = [];
@@ -213,37 +277,4 @@ export function conflictLevel(session: Session, data: AppData): ConflictLevel | 
 	const levels = sessionConflicts(session, data).flatMap((c) => c.blockers.map((b) => b.level));
 	if (levels.includes('busy')) return 'busy';
 	return levels.length ? 'nonPreferred' : null;
-}
-
-export interface Block {
-	startDay: Day;
-	endDay: Day;
-	start: number;
-	end: number;
-}
-
-/**
- * Join each day's intervals into blocks, stacking the same time on consecutive
- * days into one, so the Planner can outline Mon–Fri 10:00 as a single block.
- */
-export function stackDays(byDay: Interval[][]): Block[] {
-	const out: Block[] = [];
-	let open: Block[] = [];
-	byDay.forEach((intervals, d) => {
-		const day = d as Day;
-		const next: Block[] = [];
-		for (const [start, end] of intervals) {
-			const above = open.find((b) => b.start === start && b.end === end);
-			if (above) {
-				above.endDay = day;
-				next.push(above);
-			} else {
-				const block = { startDay: day, endDay: day, start, end };
-				out.push(block);
-				next.push(block);
-			}
-		}
-		open = next;
-	});
-	return out;
 }

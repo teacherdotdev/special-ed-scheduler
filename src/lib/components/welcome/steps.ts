@@ -5,9 +5,9 @@ export const STEPS = [
 	{
 		key: 'caseload',
 		Icon: Users,
-		title: 'Start with your Caseload',
+		title: 'Start with your Roster',
 		short: 'List every Student you serve. A name is all it takes to begin.',
-		text: 'Add every Student you serve, one per row. A name is all it takes to get going, and you can import a Caseload a teammate exported.'
+		text: 'Add every Student you serve, one per row. A name is all it takes to get going, and you can import a Roster a teammate exported.'
 	},
 	{
 		key: 'properties',

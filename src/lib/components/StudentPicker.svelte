@@ -1,29 +1,94 @@
 <script lang="ts">
-	import { Search } from '@lucide/svelte';
+	import { ArrowLeftToLine, ArrowRightToLine, Search, UserX } from '@lucide/svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { untrack } from 'svelte';
 	import { hasValues, matchesCondition, normalizeText, textValues } from '$lib/domain/audience';
+	import { minutesStatus, type MinutesStatus } from '$lib/domain/minutes';
 	import { hasOptions, inOptionOrder } from '$lib/domain/options';
-	import type { Condition } from '$lib/domain/types';
+	import type { Condition, Provider } from '$lib/domain/types';
 	import { store } from '$lib/state/store.svelte';
 	import ConditionsEditor from './ConditionsEditor.svelte';
 	import PropertyIcon from './PropertyIcon.svelte';
 
+	type Tab = 'unscheduled' | 'scheduled';
+
 	let {
 		selected = $bindable(),
 		query = $bindable(),
-		filters = $bindable()
-	}: { selected: string[]; query: string; filters: Condition[] } = $props();
+		filters = $bindable(),
+		tab = $bindable(),
+		showAll = $bindable(),
+		provider,
+		names
+	}: {
+		selected: string[];
+		query: string;
+		filters: Condition[];
+		tab: Tab;
+		/** Whether to list the whole Roster rather than only the Provider's Caseload. */
+		showAll: boolean;
+		/** The Provider planned for; none when planning for Everyone, which has no tabs or minutes. */
+		provider: Provider | undefined;
+		/** What each Student goes by here: their Name, or initials. */
+		names: Map<string, string>;
+	} = $props();
 
 	let anchor = $state<string | null>(null);
 
-	const students = $derived(store.data.students);
-	const byId = $derived(new Map(students.map((s) => [s.id, s])));
-	const visible = $derived(
+	const roster = $derived(store.data.students);
+	const byId = $derived(new Map(roster.map((s) => [s.id, s])));
+	/** Planning for a Provider lists their Caseload, unless asked for everyone (ADR 0010). */
+	const onCaseload = $derived(new Set(provider?.assigned ?? []));
+	const students = $derived(
+		provider && !showAll ? roster.filter((s) => onCaseload.has(s.id)) : roster
+	);
+	const matching = $derived(
 		students.filter(
 			(s) =>
-				normalizeText(s.name).includes(normalizeText(query)) &&
+				(normalizeText(s.name).includes(normalizeText(query)) ||
+					normalizeText(names.get(s.id) ?? '').includes(normalizeText(query))) &&
 				// A filter with no values picked yet doesn't narrow anything.
 				filters.every((c) => (hasValues(c) && c.values.length === 0) || matchesCondition(s, c))
 		)
+	);
+
+	const statusOf = $derived.by(() => {
+		const p = provider;
+		if (!p) return new Map<string, MinutesStatus>();
+		const sessions = store.data.sessions;
+		return new Map(students.map((s) => [s.id, minutesStatus(p, s.id, sessions)]));
+	});
+	const tabOf = (id: string): Tab =>
+		statusOf.get(id)?.scheduledStudent ? 'scheduled' : 'unscheduled';
+
+	/**
+	 * Selected Students stay in the tab they were selected in, even once they
+	 * become Fully Scheduled, until they're deselected or the tab changes.
+	 */
+	const held = new SvelteSet<string>();
+	// Every change brings a fresh Provider object, so only a different Provider counts.
+	const providerId = $derived(provider?.id);
+	$effect.pre(() => {
+		void tab;
+		void providerId;
+		untrack(() => held.clear());
+	});
+	$effect.pre(() => {
+		const current = tab;
+		const ids = selected;
+		const tabs = new Map(ids.map((id) => [id, tabOf(id)]));
+		untrack(() => {
+			for (const id of [...held]) if (!ids.includes(id)) held.delete(id);
+			for (const id of ids) if (tabs.get(id) === current) held.add(id);
+		});
+	});
+
+	const counts = $derived({
+		unscheduled: matching.filter((s) => tabOf(s.id) === 'unscheduled').length,
+		scheduled: matching.filter((s) => tabOf(s.id) === 'scheduled').length
+	});
+	const visible = $derived(
+		provider ? matching.filter((s) => tabOf(s.id) === tab || held.has(s.id)) : matching
 	);
 
 	// Forget selections of Students that were deleted.
@@ -64,12 +129,46 @@
 		}
 	}
 
+	/** Moving is on purpose, so the Students leave this tab even if selected. */
+	function mark(ids: string[], marked: boolean) {
+		if (!provider || !ids.length) return;
+		for (const id of ids) held.delete(id);
+		store.setMarkedScheduled(provider.id, ids, marked);
+	}
+
 	const allVisibleSelected = $derived(
 		visible.length > 0 && visible.every((s) => selected.includes(s.id))
 	);
+
+	function counterTitle(st: MinutesStatus, name: string): string {
+		const per = `min a ${st.period}`;
+		if (st.required === undefined)
+			return `${name} has ${st.scheduled} ${per} of Sessions with ${provider?.name}, and no Required Minutes`;
+		const weekly = st.period === 'month' ? ` (${st.scheduled / 4} min a week)` : '';
+		const state = st.over
+			? ', more than required'
+			: st.full
+				? ': Fully Scheduled'
+				: `: ${st.required - st.scheduled} to go`;
+		return `${st.scheduled}${weekly} of ${st.required} ${per} scheduled${state}`;
+	}
 </script>
 
 <div class="picker">
+	{#if provider}
+		<div class="tabs" role="tablist" aria-label="{provider.name}’s Students">
+			{#each [['unscheduled', 'Unscheduled'], ['scheduled', 'Scheduled']] as const as [key, label] (key)}
+				<button
+					role="tab"
+					aria-selected={tab === key}
+					class:active={tab === key}
+					onclick={() => (tab = key)}
+				>
+					{label} <span class="count">{counts[key]}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
 	<div class="search">
 		<Search size={15} />
 		<input placeholder="Search Students" bind:value={query} />
@@ -98,6 +197,8 @@
 
 	<ul class="list">
 		{#each visible as s (s.id)}
+			{@const st = statusOf.get(s.id)}
+			{@const name = names.get(s.id) ?? s.name}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<li
 				class:selected={selected.includes(s.id)}
@@ -110,21 +211,74 @@
 					checked={selected.includes(s.id)}
 					onclick={(e) => onCheckbox(e, s.id)}
 				/>
-				<span class="name">{s.name}</span>
-				<span class="props">
-					{#each store.data.properties.filter((p) => hasOptions(p.type) && textValues(s, p.id).length) as p (p.id)}
-						<span class="prop" title={p.name}>
-							<PropertyIcon name={p.icon} size={12} />{inOptionOrder(
-								textValues(s, p.id),
-								p.options
-							).join(', ')}
+				<span class="name">{name}</span>
+				{#if provider && !onCaseload.has(s.id)}<span
+						class="off"
+						role="img"
+						aria-label="Not on {provider.name}’s Caseload"
+						title="Not on {provider.name}’s Caseload; booking them Assigns them"
+						><UserX size={13} /></span
+					>{/if}
+				{#if provider && st}
+					{#if st.marked}<span class="tag" title="Marked Scheduled by {provider.name}">marked</span
+						>{/if}
+					<span class="end">
+						{#if !st.scheduledStudent || (st.marked && !st.full)}
+							{@const back = st.scheduledStudent}
+							{@const label = back
+								? `Move ${name} back to Unscheduled`
+								: `Move ${name} to Scheduled: they need nothing more from ${provider.name}`}
+							<button
+								class="move"
+								title={label}
+								aria-label={label}
+								onclick={(e) => {
+									e.stopPropagation();
+									mark([s.id], !back);
+								}}
+							>
+								{#if back}<ArrowLeftToLine size={14} />{:else}<ArrowRightToLine size={14} />{/if}
+							</button>
+						{:else}
+							<span class="move-space"></span>
+						{/if}
+						<span
+							class="counter"
+							class:full={st.full && !st.over}
+							class:over={st.over}
+							title={counterTitle(st, name)}
+						>
+							{#if st.required === undefined}
+								{st.scheduled} min
+							{:else}
+								{st.scheduled} / {st.required}
+							{/if}
 						</span>
-					{/each}
-				</span>
+					</span>
+				{:else}
+					<span class="props">
+						{#each store.data.properties.filter((p) => hasOptions(p.type) && textValues(s, p.id).length) as p (p.id)}
+							<span class="prop" title={p.name}>
+								<PropertyIcon name={p.icon} size={12} />{inOptionOrder(
+									textValues(s, p.id),
+									p.options
+								).join(', ')}
+							</span>
+						{/each}
+					</span>
+				{/if}
 			</li>
 		{:else}
 			<li class="none muted">
-				{students.length ? 'No Students match.' : 'Add Students on the Caseload page first.'}
+				{roster.length === 0
+					? 'Add Students on the Roster page first.'
+					: students.length === 0
+						? `Nobody is on ${provider?.name}’s Caseload yet. Assign Students on their page, or show all Students.`
+						: matching.length === 0
+							? 'No Students match.'
+							: tab === 'unscheduled'
+								? `Everyone here is scheduled for ${provider?.name}.`
+								: `No Students are scheduled for ${provider?.name} yet.`}
 			</li>
 		{/each}
 	</ul>
@@ -136,6 +290,11 @@
 		flex-direction: column;
 		gap: 10px;
 		min-height: 0;
+	}
+	.off {
+		display: inline-flex;
+		flex: none;
+		color: #9a5b00;
 	}
 	.search {
 		display: flex;
@@ -152,6 +311,40 @@
 		outline: none;
 		flex: 1;
 		padding: 7px 0;
+	}
+	.tabs {
+		display: flex;
+		gap: 4px;
+		border-bottom: 1px solid var(--line);
+	}
+	.tabs button {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		border: none;
+		border-bottom: 2px solid transparent;
+		border-radius: 0;
+		background: none;
+		padding: 6px 8px;
+		margin-bottom: -1px;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.tabs button.active {
+		color: var(--text);
+		border-bottom-color: var(--accent);
+	}
+	.count {
+		font-size: 11px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--muted);
+	}
+	.tabs button.active .count {
+		background: var(--accent-soft);
+		color: var(--accent-strong);
 	}
 	.list-head {
 		display: flex;
@@ -181,6 +374,9 @@
 		overflow: auto;
 		user-select: none;
 	}
+	.list li > input {
+		flex: none;
+	}
 	.list li {
 		display: flex;
 		align-items: center;
@@ -205,7 +401,72 @@
 		border-top-right-radius: 0;
 	}
 	.name {
+		flex: 0 1 auto;
 		font-weight: 500;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.tag {
+		flex: none;
+		font-size: 11px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--muted);
+		border: 1px solid var(--line);
+	}
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-left: auto;
+		flex: none;
+	}
+	.counter {
+		font-size: 12px;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.counter.full {
+		color: #1f7a45;
+		font-weight: 600;
+	}
+	.counter.over {
+		color: #9a5b00;
+		background: #fff3d6;
+		border-radius: 4px;
+		padding: 0 4px;
+		font-weight: 600;
+	}
+	/* A ghost icon button that always keeps its space, so hovering never shifts the row. */
+	.move {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: none;
+		border-radius: 5px;
+		background: none;
+		color: var(--muted);
+		opacity: 0;
+	}
+	.list li:hover .move,
+	.move:focus-visible {
+		opacity: 1;
+	}
+	.move-space {
+		flex: none;
+		width: 24px;
+	}
+	.move:hover {
+		background: var(--line);
+		color: var(--text);
 	}
 	.props {
 		display: flex;

@@ -120,8 +120,9 @@ h1 {
 	display: none;
 }
 @media print {
+	/* Every printed page is landscape Letter: mixing orientations in one job trips up print software. */
 	@page {
-		size: landscape;
+		size: letter landscape;
 		margin: 12mm;
 	}
 	:root {

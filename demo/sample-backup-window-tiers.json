@@ -1,0 +1,389 @@
+{
+	"app": "service-scheduler",
+	"kind": "backup",
+	"version": 1,
+	"exportedAt": "2026-11-07T00:00:00.000Z",
+	"data": {
+		"properties": [
+			{
+				"id": "grade",
+				"name": "Grade",
+				"type": "select",
+				"options": ["4th", "5th"],
+				"icon": "graduation-cap",
+				"showInSessions": true
+			},
+			{
+				"id": "teacher",
+				"name": "Teacher",
+				"type": "select",
+				"options": ["Ms. Rivera", "Mr. Brooks"],
+				"icon": "user",
+				"showInSessions": false
+			}
+		],
+		"students": [
+			{
+				"id": "ava",
+				"name": "Ava Brooks",
+				"values": {
+					"grade": "4th",
+					"teacher": "Ms. Rivera"
+				}
+			},
+			{
+				"id": "iris",
+				"name": "Iris Chen",
+				"values": {
+					"grade": "4th",
+					"teacher": "Ms. Rivera"
+				}
+			},
+			{
+				"id": "jonah",
+				"name": "Jonah Patel",
+				"values": {
+					"grade": "4th",
+					"teacher": "Ms. Rivera"
+				}
+			},
+			{
+				"id": "lena",
+				"name": "Lena Park",
+				"values": {
+					"grade": "5th",
+					"teacher": "Mr. Brooks"
+				}
+			},
+			{
+				"id": "milo",
+				"name": "Milo Ortiz",
+				"values": {
+					"grade": "5th",
+					"teacher": "Mr. Brooks"
+				}
+			},
+			{
+				"id": "noor",
+				"name": "Noor Haddad",
+				"values": {
+					"grade": "5th",
+					"teacher": "Mr. Brooks"
+				}
+			},
+			{
+				"id": "adam",
+				"name": "Adam Brown",
+				"values": {
+					"grade": "4th",
+					"teacher": "Ms. Rivera"
+				}
+			}
+		],
+		"schedules": [
+			{
+				"id": "outside",
+				"name": "Outside School Hours",
+				"audience": {
+					"kind": "everyone",
+					"conditions": []
+				},
+				"windows": [
+					{
+						"id": "o1",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 420,
+						"end": 510,
+						"tier": "busy",
+						"color": "#5b6b82",
+						"label": ""
+					},
+					{
+						"id": "o2",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 900,
+						"end": 1020,
+						"tier": "busy",
+						"color": "#5b6b82",
+						"label": ""
+					}
+				]
+			},
+			{
+				"id": "day4",
+				"name": "4th Grade Day",
+				"audience": {
+					"kind": "conditions",
+					"conditions": [
+						{
+							"propertyId": "grade",
+							"op": "anyOf",
+							"values": ["4th"]
+						}
+					]
+				},
+				"windows": [
+					{
+						"id": "r4",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 525,
+						"end": 585,
+						"tier": "nonPreferred",
+						"color": "#e2a336",
+						"label": "Reading"
+					},
+					{
+						"id": "rec4",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 600,
+						"end": 630,
+						"tier": "busy",
+						"color": "#30a46c",
+						"label": "Recess"
+					},
+					{
+						"id": "lun4",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 705,
+						"end": 735,
+						"tier": "busy",
+						"color": "#f76b15",
+						"label": "Lunch"
+					},
+					{
+						"id": "art4",
+						"startDay": 0,
+						"endDay": 0,
+						"start": 795,
+						"end": 840,
+						"tier": "busy",
+						"color": "#6e56cf",
+						"label": "Art"
+					},
+					{
+						"id": "mus4",
+						"startDay": 1,
+						"endDay": 1,
+						"start": 795,
+						"end": 840,
+						"tier": "busy",
+						"color": "#d23775",
+						"label": "Music"
+					},
+					{
+						"id": "pe4",
+						"startDay": 2,
+						"endDay": 4,
+						"start": 795,
+						"end": 840,
+						"tier": "busy",
+						"color": "#0090ff",
+						"label": "PE"
+					},
+					{
+						"id": "lib4",
+						"startDay": 3,
+						"endDay": 3,
+						"start": 810,
+						"end": 855,
+						"tier": "nonPreferred",
+						"color": "#12a594",
+						"label": "Library"
+					}
+				]
+			},
+			{
+				"id": "day5",
+				"name": "5th Grade Day",
+				"audience": {
+					"kind": "conditions",
+					"conditions": [
+						{
+							"propertyId": "grade",
+							"op": "anyOf",
+							"values": ["5th"]
+						}
+					]
+				},
+				"windows": [
+					{
+						"id": "m5",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 540,
+						"end": 600,
+						"tier": "nonPreferred",
+						"color": "#e2a336",
+						"label": "Math"
+					},
+					{
+						"id": "rec5",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 630,
+						"end": 660,
+						"tier": "busy",
+						"color": "#30a46c",
+						"label": "Recess"
+					},
+					{
+						"id": "lun5",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 705,
+						"end": 735,
+						"tier": "busy",
+						"color": "#f76b15",
+						"label": "Lunch"
+					},
+					{
+						"id": "art5",
+						"startDay": 0,
+						"endDay": 0,
+						"start": 795,
+						"end": 840,
+						"tier": "busy",
+						"color": "#12a594",
+						"label": "Art"
+					},
+					{
+						"id": "lib5",
+						"startDay": 1,
+						"endDay": 1,
+						"start": 840,
+						"end": 870,
+						"tier": "nonPreferred",
+						"color": "#12a594",
+						"label": "Library"
+					}
+				]
+			},
+			{
+				"id": "legacy",
+				"name": "Assemblies (older format)",
+				"color": "#12a594",
+				"kind": "nonPreferred",
+				"audience": {
+					"kind": "everyone",
+					"conditions": []
+				},
+				"windows": [
+					{
+						"id": "a1",
+						"startDay": 4,
+						"endDay": 4,
+						"start": 855,
+						"end": 900
+					}
+				]
+			},
+			{
+				"id": "prot",
+				"name": "Iris’s speech block",
+				"color": "#0090ff",
+				"kind": "protected",
+				"audience": {
+					"kind": "conditions",
+					"conditions": [
+						{
+							"propertyId": "__name__",
+							"op": "anyOf",
+							"values": ["Iris Chen"]
+						}
+					]
+				},
+				"windows": [
+					{
+						"id": "p1",
+						"startDay": 0,
+						"endDay": 4,
+						"start": 600,
+						"end": 630
+					}
+				]
+			}
+		],
+		"sessions": [
+			{
+				"id": "s1",
+				"startDay": 0,
+				"endDay": 1,
+				"start": 750,
+				"end": 780,
+				"title": "Speech group",
+				"notes": "",
+				"studentIds": ["ava", "iris", "lena"],
+				"providerIds": ["me"]
+			},
+			{
+				"id": "s2",
+				"startDay": 2,
+				"endDay": 2,
+				"start": 540,
+				"end": 570,
+				"title": "Artic",
+				"notes": "",
+				"studentIds": ["jonah", "milo"],
+				"providerIds": ["me"]
+			},
+			{
+				"id": "s3",
+				"startDay": 3,
+				"endDay": 3,
+				"start": 810,
+				"end": 840,
+				"title": "Language",
+				"notes": "",
+				"studentIds": ["ava"],
+				"providerIds": ["me"]
+			},
+			{
+				"id": "s4",
+				"startDay": 0,
+				"endDay": 0,
+				"start": 600,
+				"end": 630,
+				"title": "OT check-in",
+				"notes": "",
+				"studentIds": ["noor"],
+				"providerIds": ["ot"]
+			}
+		],
+		"providers": [
+			{
+				"id": "me",
+				"name": "Jordan (SLP)",
+				"color": "#6e56cf",
+				"icon": "mic",
+				"minutesPeriod": "week",
+				"requiredMinutes": {
+					"ava": 90,
+					"iris": 60,
+					"lena": 45,
+					"jonah": 60,
+					"noor": 30,
+					"adam": 30
+				},
+				"markedScheduled": ["noor"]
+			},
+			{
+				"id": "ot",
+				"name": "Sam (OT)",
+				"color": "#30a46c",
+				"icon": "hand",
+				"minutesPeriod": "month",
+				"requiredMinutes": {
+					"noor": 120,
+					"milo": 60
+				},
+				"markedScheduled": []
+			}
+		],
+		"meId": "me"
+	}
+}

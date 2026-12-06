@@ -34,13 +34,22 @@ export function newProvider(id: string, name: string, existing: Provider[]): Pro
 		color: nextColor(existing.map((p) => p.color)),
 		icon:
 			PROVIDER_ICONS.find((i) => !usedIcons.includes(i)) ??
-			PROVIDER_ICONS[existing.length % PROVIDER_ICONS.length]
+			PROVIDER_ICONS[existing.length % PROVIDER_ICONS.length],
+		minutesPeriod: 'week',
+		assigned: [],
+		requiredMinutes: {},
+		markedScheduled: []
 	};
 }
 
 export function findProviderByName(providers: Provider[], name: string): Provider | undefined {
 	const key = normalizeText(name);
 	return providers.find((p) => normalizeText(p.name) === key);
+}
+
+/** Me first, then the others in the order they were added. */
+export function meFirst(providers: Provider[], meId: string | null): Provider[] {
+	return [...providers].sort((a, b) => Number(b.id === meId) - Number(a.id === meId));
 }
 
 /** The name as shown, with "(you)" after Me. */
@@ -51,6 +60,37 @@ export function providerLabel(provider: Provider, meId: string | null): string {
 export function sessionsOf(providerId: string, sessions: Session[]): Session[] {
 	return sessions.filter((s) => s.providerIds.includes(providerId));
 }
+
+/** Puts Students on a Provider's Caseload, keeping those already there in place (ADR 0010). */
+export function assign(provider: Provider, studentIds: string[]): void {
+	for (const id of studentIds) if (!provider.assigned.includes(id)) provider.assigned.push(id);
+}
+
+/**
+ * Takes Students off a Provider's Caseload, with their Required Minutes and
+ * Marked Scheduled. Their Sessions stay as they are.
+ */
+export function unassign(provider: Provider, studentIds: string[]): void {
+	const gone = new Set(studentIds);
+	provider.assigned = provider.assigned.filter((id) => !gone.has(id));
+	for (const id of studentIds) delete provider.requiredMinutes[id];
+	provider.markedScheduled = provider.markedScheduled.filter((id) => !gone.has(id));
+}
+
+/**
+ * Booking Students into a Session puts them on the Caseload of each of its
+ * Providers, so being in a Provider's Session means being Assigned to them.
+ */
+export function assignSessionStudents(
+	providers: Provider[],
+	session: Pick<Session, 'studentIds' | 'providerIds'>
+): void {
+	for (const p of providers) if (session.providerIds.includes(p.id)) assign(p, session.studentIds);
+}
+
+/** Whether a Student is on a Provider's Caseload. */
+export const isAssigned = (provider: Provider, studentId: string) =>
+	provider.assigned.includes(studentId);
 
 /** Distinct Students across a Provider's Sessions. */
 export function studentsServedBy(providerId: string, sessions: Session[]): Set<string> {

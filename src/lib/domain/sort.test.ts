@@ -39,13 +39,13 @@ describe('sortStudents', () => {
 		expect(names(NAME_PROPERTY_ID, 'desc')).toEqual(['lena', 'Cal', 'Ben', 'Ava']);
 	});
 
-	it('sorts Select by Option order, with no value last either way', () => {
-		expect(names('g')).toEqual(['Ava', 'Ben', 'lena', 'Cal']);
-		expect(names('g', 'desc')).toEqual(['lena', 'Ben', 'Ava', 'Cal']);
+	it('sorts Select alphabetically, not by Option order, with no value last either way', () => {
+		expect(names('g')).toEqual(['Ben', 'lena', 'Ava', 'Cal']);
+		expect(names('g', 'desc')).toEqual(['Ava', 'lena', 'Ben', 'Cal']);
 	});
 
-	it('sorts Multi-select by its Options in Option order', () => {
-		expect(names('sv')).toEqual(['Cal', 'Ben', 'lena', 'Ava']);
+	it('sorts Multi-select by its Options alphabetically', () => {
+		expect(names('sv')).toEqual(['lena', 'Ben', 'Cal', 'Ava']);
 	});
 
 	it('puts checked first, keeping ties in order', () => {

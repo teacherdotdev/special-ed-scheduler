@@ -1,11 +1,16 @@
 <script lang="ts">
-	import { scheduleColor } from '$lib/domain/palette';
 	import { planImport, type TransferFile } from '$lib/domain/transfer';
+	import { importer } from '$lib/state/importer.svelte';
 	import { store } from '$lib/state/store.svelte';
+	import DroppedProtectedTime from './DroppedProtectedTime.svelte';
 	import Modal from './Modal.svelte';
 
-	let { file, filename, onclose }: { file: TransferFile; filename: string; onclose: () => void } =
-		$props();
+	let {
+		file,
+		filename,
+		dropped = [],
+		onclose
+	}: { file: TransferFile; filename: string; dropped?: string[]; onclose: () => void } = $props();
 
 	// Planned once against the data as it was when the file was dropped.
 	// svelte-ignore state_referenced_locally
@@ -26,7 +31,12 @@
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	function importNow() {
-		store.importFile(file, { includeCaseload, scheduleIds, providerIds });
+		store.importFile(file, {
+			includeCaseload,
+			scheduleIds,
+			providerIds,
+			folderId: importer.folderId
+		});
 		onclose();
 	}
 </script>
@@ -41,16 +51,25 @@
 	{#if hasCaseload}
 		<label class="row strong">
 			<input type="checkbox" bind:checked={includeCaseload} />
-			Caseload
+			Roster
 			<span class="muted">
 				{plan.students.length} Students · {newStudents} new{#if plan.students.length > newStudents},
-					{plan.students.length - newStudents} already on your Caseload (their values will be updated){/if}
+					{plan.students.length - newStudents} already on your Roster (their values will be updated){/if}
 			</span>
 		</label>
 	{/if}
 
+	{#if includeCaseload && plan.minutes.length}
+		<p class="muted note minutes">
+			With the Caseloads and Required Minutes of {plan.minutes
+				.map((m) => `${m.provider}${m.exists ? '' : ' (new Provider)'}`)
+				.join(', ')}. Students are matched by Name and added to any Caseload already here.
+		</p>
+	{/if}
+
 	{#if plan.schedules.length}
-		<div class="row strong">Schedules</div>
+		{@const into = store.data.folders.find((f) => f.id === importer.folderId)}
+		<div class="row strong">Schedules{into ? `, into “${into.name}”` : ''}</div>
 		<div class="list">
 			{#each plan.schedules as s (s.id)}
 				<label class="row">
@@ -59,12 +78,16 @@
 						checked={scheduleIds.includes(s.id)}
 						onchange={() => (scheduleIds = toggled(scheduleIds, s.id))}
 					/>
-					<span class="swatch" style:background={scheduleColor(s)}></span>
+					<span class="swatch" style:background={s.colors[0] ?? 'var(--line)'}></span>
 					{s.name}
 					{#if s.exists}<span class="exists">already exists; adds a copy</span>{/if}
 				</label>
 			{/each}
 		</div>
+	{/if}
+
+	{#if dropped.length}
+		<DroppedProtectedTime names={dropped} verb="will be left out" />
 	{/if}
 
 	{#if plan.providers.length}
@@ -89,7 +112,7 @@
 			{/each}
 		</div>
 		<p class="muted note">
-			Students in these Sessions who aren’t on your Caseload yet will be added. You can undo the
+			Students in these Sessions who aren’t on your Roster yet will be added. You can undo the
 			import.
 		</p>
 	{/if}
@@ -141,5 +164,8 @@
 	.note {
 		font-size: 12px;
 		margin-bottom: 0;
+	}
+	.note.minutes {
+		margin: 0 0 8px 24px;
 	}
 </style>

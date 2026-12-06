@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { matchesAudience } from '$lib/domain/audience';
-	import { overlaps } from '$lib/domain/intervals';
-	import { blockersFor, conflictLevel, spansOnDay, plannerLayers } from '$lib/domain/freeTime';
+	import { blockersFor, conflictLevel, normalBlocksFor, plannerLayers } from '$lib/domain/freeTime';
 	import { busyFill, nonPreferredFill } from '$lib/domain/palette';
 	import {
 		NO_PROVIDER_COLOR,
@@ -10,12 +8,16 @@
 		resolvePlanningFor
 	} from '$lib/domain/providers';
 	import { applySpanAction, eraseFromSpan, replaceSpan } from '$lib/domain/spans';
+	import { coversDay } from '$lib/domain/spans';
 	import { DAYS, SNAP } from '$lib/domain/time';
 	import type { Day, Minute, Session } from '$lib/domain/types';
-	import { CalendarPlus, Printer, UsersRound } from '@lucide/svelte';
+	import { tick } from 'svelte';
+	import { CalendarPlus, Check, ChevronDown, Printer, UsersRound } from '@lucide/svelte';
+	import Popover from '$lib/components/Popover.svelte';
 	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
 	import { downloadText } from '$lib/components/download';
 	import { buildIcs, firstMonday } from '$lib/domain/ics';
+	import { displayNames } from '$lib/domain/initials';
 	import { studentDetails, studentLines } from '$lib/domain/sessionDetails';
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import PrintSessions from '$lib/components/PrintSessions.svelte';
@@ -26,6 +28,7 @@
 		type GridItem,
 		type GridRect,
 		type MenuAction,
+		type OverlayBlock,
 		type RectChange
 	} from '$lib/components/TimeGrid.svelte';
 	import { handleGridKeys } from '$lib/components/shortcuts';
@@ -38,7 +41,8 @@
 		onboarding.visitedPlanner = true;
 
 	const data = $derived(store.data);
-	const nameOf = $derived(new Map(data.students.map((s) => [s.id, s.name])));
+	/** What Students go by in the Planner, Printout and Calendar File: Names, or initials. */
+	const nameOf = $derived(displayNames(data.students, plannerUi.showInitials));
 	const chosen = $derived(data.students.filter((s) => plannerUi.selected.includes(s.id)));
 
 	/** How many selected Students are Busy or Non-preferred, each resolved on their own. */
@@ -67,7 +71,19 @@
 	const visibleIds = $derived(new Set(visibleSessions.map((s) => s.id)));
 
 	/** A Session's Students in full, each with the Properties shown in Sessions. */
-	const linesOf = (s: Session) => studentLines(s, data.students, data.properties);
+	const linesOf = (s: Session) => studentLines(s, data.students, data.properties, nameOf);
+
+	// Printing: Condensed is the week on one page; Full adds a page per day with everything.
+	const PRINT_MODES = [
+		{ mode: 'condensed', label: 'Condensed', hint: 'The week on one page' },
+		{ mode: 'full', label: 'Full', hint: 'The week, then each day in full' }
+	] as const;
+	let printMenu = $state(false);
+	async function printAs(mode: 'condensed' | 'full') {
+		plannerUi.printMode = mode;
+		await tick();
+		window.print();
+	}
 
 	const items = $derived<GridItem[]>(
 		shown.map(({ session: s, muted }) => {
@@ -126,14 +142,26 @@
 		return null;
 	}
 
+	/** The selected Students' Normal Blocks: outlines for context, never shading (ADR 0012). */
+	const normalBlocks = $derived(
+		plannerUi.showNormal ? normalBlocksFor(chosen, data.schedules) : []
+	);
+	const overlay = $derived<OverlayBlock[]>(
+		normalBlocks.map((n) => ({
+			key: `${n.scheduleId}-${n.block.id}`,
+			startDay: n.block.startDay,
+			endDay: n.block.endDay,
+			start: n.block.start,
+			end: n.block.end,
+			color: n.block.color,
+			tier: 'normal',
+			name: n.name
+		}))
+	);
+
 	function tooltip(day: Day, minute: Minute): string[] | null {
 		if (chosen.length === 0) return null;
 		const range: [Minute, Minute] = [minute, minute + SNAP];
-		const protecting = data.schedules
-			.filter((s) => s.kind === 'protected' && overlaps(spansOnDay(s.windows, day), [range]))
-			.map((s) => ({ s, names: chosen.filter((st) => matchesAudience(st, s.audience)) }))
-			.filter((x) => x.names.length > 0)
-			.map(({ s, names }) => `${s.name} (Protected Time): ${names.map((n) => n.name).join(', ')}`);
 		const byBlocker = new Map<string, string[]>();
 		const busy = new Set<string>();
 		const nonPreferred = new Set<string>();
@@ -142,16 +170,21 @@
 				if (b.kind === 'session') continue;
 				(b.level === 'busy' ? busy : nonPreferred).add(st.id);
 				const label = b.level === 'busy' ? b.label : `${b.label} (Non-preferred)`;
-				byBlocker.set(label, [...(byBlocker.get(label) ?? []), st.name]);
+				byBlocker.set(label, [...(byBlocker.get(label) ?? []), nameOf.get(st.id) ?? st.name]);
 			}
 		}
 		for (const id of busy) nonPreferred.delete(id);
 		const of = `of ${chosen.length}`;
+		const normal = normalBlocks
+			.filter((n) => coversDay(n.block, day) && n.block.start <= minute && minute < n.block.end)
+			.map(
+				(n) => `${n.name} (Normal): ${n.studentIds.map((id) => nameOf.get(id) ?? id).join(', ')}`
+			);
 		const lines = [
 			...(busy.size ? [`Busy for ${busy.size} ${of}`] : []),
 			...(nonPreferred.size ? [`Non-preferred for ${nonPreferred.size} ${of}`] : []),
-			...protecting,
-			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`)
+			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`),
+			...normal
 		];
 		return lines.length ? lines : null;
 	}
@@ -258,7 +291,29 @@
 			bind:selected={plannerUi.selected}
 			bind:query={plannerUi.query}
 			bind:filters={plannerUi.filters}
+			bind:tab={plannerUi.tab}
+			bind:showAll={plannerUi.showAll}
+			provider={focused}
+			names={nameOf}
 		/>
+		<div class="toggles">
+			{#if focused}
+				<label
+					class="toggle"
+					title="List every Student on the Roster, not just those on {focused.name}’s Caseload. Booking one of them Assigns them to {focused.name}."
+				>
+					<input type="checkbox" bind:checked={plannerUi.showAll} />
+					Show all Students
+				</label>
+			{/if}
+			<label
+				class="toggle"
+				title="Show Students by their initials here, in the Printout and in the Calendar File"
+			>
+				<input type="checkbox" bind:checked={plannerUi.showInitials} />
+				Show initials
+			</label>
+		</div>
 	</aside>
 
 	<div class="center">
@@ -284,25 +339,54 @@
 				>
 					<CalendarPlus size={15} /> Export .ics
 				</button>
-				<button
-					class="print"
-					disabled={visibleSessions.length === 0}
-					title="Print the Sessions shown, or save them as a PDF"
-					onclick={() => window.print()}
-				>
-					<Printer size={15} /> Print
-				</button>
+				<Popover bind:open={printMenu} align="right" minWidth={250}>
+					{#snippet trigger({ toggle })}
+						<button
+							class="print"
+							disabled={visibleSessions.length === 0}
+							title="Print the Sessions shown, or save them as a PDF"
+							aria-haspopup="menu"
+							onclick={toggle}
+						>
+							<Printer size={15} /> Print <ChevronDown size={14} />
+						</button>
+					{/snippet}
+					{#snippet children({ close })}
+						<div class="print-menu" role="menu">
+							{#each PRINT_MODES as m (m.mode)}
+								<button
+									role="menuitemradio"
+									aria-checked={plannerUi.printMode === m.mode}
+									onclick={() => {
+										close();
+										printAs(m.mode);
+									}}
+								>
+									<span class="check"
+										>{#if plannerUi.printMode === m.mode}<Check size={14} />{/if}</span
+									>
+									<span>
+										<span class="mode">{m.label}</span>
+										<span class="muted hint">{m.hint}</span>
+									</span>
+								</button>
+							{/each}
+						</div>
+					{/snippet}
+				</Popover>
 			</div>
 		</div>
 		<div class="scroll">
 			<TimeGrid
 				bind:this={grid}
+				bind:view={plannerUi.view}
 				{items}
 				tool={plannerUi.tool}
 				selectedIds={plannerUi.sessionIds}
 				noun="Session"
 				variant="session"
 				{background}
+				{overlay}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -317,6 +401,10 @@
 		</div>
 		<div class="legend">
 			<span class="key"><span class="sw free"></span> Common Free Time</span>
+			<label class="key toggle-key" title="Show the selected Students’ Normal Blocks, for context">
+				<input type="checkbox" bind:checked={plannerUi.showNormal} />
+				<span class="sw normal"></span> Normal Blocks
+			</label>
 			<span class="key">
 				<span class="sw" style:background={busyFill()}></span>
 				<span class="sw" style:background={busyFill(3)}></span>
@@ -339,11 +427,15 @@
 </div>
 
 <PrintSessions
+	mode={plannerUi.printMode}
+	students={data.students}
+	schedules={plannerUi.showNormal ? data.schedules : []}
+	{nameOf}
 	sessions={visibleSessions}
 	{linesOf}
 	providers={data.providers}
 	forProvider={focused?.name}
-	forNames={chosen.map((s) => s.name)}
+	forNames={chosen.map((s) => nameOf.get(s.id) ?? s.name)}
 />
 
 {#if openSession}
@@ -393,6 +485,37 @@
 		gap: 6px;
 		flex: none;
 	}
+	.print-menu {
+		display: flex;
+		flex-direction: column;
+	}
+	.print-menu button {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		border: none;
+		background: none;
+		text-align: left;
+		padding: 7px 8px;
+		border-radius: 5px;
+	}
+	.print-menu button:hover {
+		background: var(--surface-2);
+	}
+	.check {
+		width: 14px;
+		flex: none;
+		padding-top: 1px;
+	}
+	.mode {
+		display: block;
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.hint {
+		display: block;
+		font-size: 12px;
+	}
 	.center {
 		display: flex;
 		flex-direction: column;
@@ -423,6 +546,16 @@
 	.sw.free {
 		background: white;
 		border-color: #c9cbd1;
+	}
+	.sw.normal {
+		background: none;
+		border: 1.5px dashed #8b919c;
+	}
+	.toggle-key {
+		cursor: pointer;
+	}
+	.toggle-key input {
+		margin: 0;
 	}
 	.sw.session {
 		background: #8b919c;
@@ -473,5 +606,21 @@
 	.scroll {
 		flex: 1;
 		min-height: 0;
+	}
+	.toggles {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin-top: auto;
+		padding-top: 12px;
+		border-top: 1px solid var(--line);
+	}
+	.toggle {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 13px;
+		color: var(--muted);
+		cursor: pointer;
 	}
 </style>

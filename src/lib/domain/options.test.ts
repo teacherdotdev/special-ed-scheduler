@@ -29,8 +29,6 @@ function data(): AppData {
 			{
 				id: 's',
 				name: '4th Grade Recess',
-				color: '#000',
-				kind: 'busy',
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th', '5th'] }]
@@ -40,7 +38,9 @@ function data(): AppData {
 		],
 		sessions: [],
 		providers: [],
-		meId: null
+		folders: [],
+		meId: null,
+		views: {}
 	};
 }
 

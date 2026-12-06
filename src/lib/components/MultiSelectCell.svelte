@@ -182,6 +182,10 @@
 	.cell:hover {
 		background: var(--surface-2);
 	}
+	/* The table rings the whole cell; a second ring on the button would sit apart in a taller row. */
+	.cell:focus {
+		outline: none;
+	}
 	.search {
 		display: flex;
 		flex-wrap: wrap;

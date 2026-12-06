@@ -1,5 +1,5 @@
 import { normalizeText, removePropertyFromAudience } from '$lib/domain/audience';
-import { migrateData } from '$lib/domain/migrate';
+import { migrateData, protectedScheduleNames } from '$lib/domain/migrate';
 import {
 	deleteOption,
 	hasOptions,
@@ -7,19 +7,28 @@ import {
 	newProperty,
 	withOption
 } from '$lib/domain/options';
-import { nextColor } from '$lib/domain/palette';
-import { findProviderByName, newProvider } from '$lib/domain/providers';
+import { moveItems, nextFolderColor, removeFolder } from '$lib/domain/folders';
+import {
+	assign,
+	assignSessionStudents,
+	findProviderByName,
+	newProvider,
+	unassign
+} from '$lib/domain/providers';
 import { applySpreadsheet, type Mapping, type Table } from '$lib/domain/spreadsheet';
 import { applyImport, type ExportChoice, type TransferFile } from '$lib/domain/transfer';
 import type {
 	AppData,
+	Folder,
 	Property,
 	PropertyType,
 	PropertyValue,
+	MinutesPeriod,
 	Provider,
 	Schedule,
 	Session,
 	Span,
+	TableView,
 	Window
 } from '$lib/domain/types';
 
@@ -42,23 +51,35 @@ function emptyData(): AppData {
 		],
 		students: [],
 		schedules: [],
+		folders: [],
 		sessions: [],
 		providers: [],
-		meId: null
+		meId: null,
+		views: {}
 	};
 }
 
-function load(): AppData {
+/** Whether a Session's Students or Providers differ, so its Students may need Assigning. */
+const peopleChanged = (a: Session | undefined, b: Session) =>
+	!a ||
+	a.studentIds.join() !== b.studentIds.join() ||
+	a.providerIds.join() !== b.providerIds.join();
+
+/** The saved data, and the names of any Protected Time Schedules migrating it dropped (ADR 0007). */
+function load(): { data: AppData; dropped: string[] } {
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
 		if (raw) {
-			return migrateData(JSON.parse(raw) as AppData);
+			const parsed = JSON.parse(raw) as AppData;
+			return { data: migrateData(parsed), dropped: protectedScheduleNames(parsed.schedules) };
 		}
 	} catch {
 		// Unreadable or blocked storage: start fresh.
 	}
-	return emptyData();
+	return { data: emptyData(), dropped: [] };
 }
+
+const loaded = load();
 
 function loadHistory(): History {
 	try {
@@ -84,9 +105,18 @@ const restore = (snapshot: string): AppData => migrateData(JSON.parse(snapshot))
  * undo history, so a refresh loses neither.
  */
 class Store {
-	data = $state<AppData>(load());
+	data = $state<AppData>(loaded.data);
+	/**
+	 * Protected Time Schedules dropped from the saved data on this load, for a
+	 * one-time notice. The migrated data is saved right away so it shows once.
+	 */
+	droppedProtected = $state<string[]>(loaded.dropped);
 	#past = $state<string[]>(initialHistory.past);
 	#future = $state<string[]>(initialHistory.future);
+
+	constructor() {
+		if (loaded.dropped.length) this.#save();
+	}
 
 	get canUndo() {
 		return this.#past.length > 0;
@@ -174,9 +204,11 @@ class Store {
 			d.properties = backup.properties;
 			d.students = backup.students;
 			d.schedules = backup.schedules;
+			d.folders = backup.folders;
 			d.sessions = backup.sessions;
 			d.providers = backup.providers;
 			d.meId = backup.meId;
+			d.views = backup.views;
 		});
 	}
 
@@ -227,13 +259,65 @@ class Store {
 		return true;
 	}
 
-	/** Removes the Provider from their Sessions; the Sessions themselves are kept. */
+	/**
+	 * Removes the Provider from their Sessions; the Sessions themselves are kept.
+	 * Their Required Minutes and Marked Scheduled go with them.
+	 */
 	deleteProvider(id: string) {
 		this.change((d) => {
 			d.providers = d.providers.filter((p) => p.id !== id);
 			for (const s of d.sessions) s.providerIds = s.providerIds.filter((x) => x !== id);
 			if (d.meId === id) d.meId = null;
+			delete d.views[id];
 		});
+	}
+
+	// Caseloads (ADR 0010)
+
+	/** Puts Students on a Provider's Caseload as one step. */
+	assignStudents(providerId: string, studentIds: string[]) {
+		this.updateProvider(providerId, (p) => assign(p, studentIds));
+	}
+
+	/**
+	 * Takes Students off a Provider's Caseload as one step, with their Required
+	 * Minutes and Marked Scheduled. Their Sessions stay.
+	 */
+	unassignStudents(providerId: string, studentIds: string[]) {
+		this.updateProvider(providerId, (p) => unassign(p, studentIds));
+	}
+
+	// Required Minutes (ADR 0008)
+
+	/** Minutes are kept as entered, so switching reads the same numbers in the other period. */
+	setMinutesPeriod(providerId: string, period: MinutesPeriod) {
+		this.updateProvider(providerId, (p) => (p.minutesPeriod = period));
+	}
+
+	/** Only Students on the Caseload have Required Minutes, so setting some Assigns them. */
+	setRequiredMinutes(providerId: string, studentId: string, minutes: number | undefined) {
+		this.updateProvider(providerId, (p) => {
+			if (minutes && minutes > 0) {
+				p.requiredMinutes[studentId] = Math.round(minutes);
+				assign(p, [studentId]);
+			} else delete p.requiredMinutes[studentId];
+		});
+	}
+
+	/** Marks or clears Marked Scheduled for some Students with one Provider, as one step. */
+	setMarkedScheduled(providerId: string, studentIds: string[], marked: boolean) {
+		this.updateProvider(providerId, (p) => {
+			const rest = p.markedScheduled.filter((id) => !studentIds.includes(id));
+			p.markedScheduled = marked ? [...rest, ...studentIds] : rest;
+			if (marked) assign(p, studentIds);
+		});
+	}
+
+	// Table views
+
+	/** Saves which columns a table hides and their order: `roster`, or a Provider's id. */
+	setView(key: string, view: TableView) {
+		this.change((d) => (d.views[key] = { order: [...view.order], hidden: [...view.hidden] }));
 	}
 
 	// Properties
@@ -287,10 +371,15 @@ class Store {
 		return this.data.students.some((s) => s.id !== exceptId && normalizeText(s.name) === key);
 	}
 
-	addStudent(name: string): string | null {
+	/** Adds a Student to the Roster, and to a Provider's Caseload when added from it. */
+	addStudent(name: string, assignTo?: string): string | null {
 		if (!name.trim() || this.isNameTaken(name)) return null;
 		const id = newId();
-		this.change((d) => void d.students.push({ id, name: name.trim(), values: {} }));
+		this.change((d) => {
+			d.students.push({ id, name: name.trim(), values: {} });
+			const p = assignTo ? d.providers.find((p) => p.id === assignTo) : undefined;
+			if (p) assign(p, [id]);
+		});
 		return id;
 	}
 
@@ -336,21 +425,22 @@ class Store {
 		this.change((d) => {
 			d.students = d.students.filter((s) => s.id !== id);
 			for (const s of d.sessions) s.studentIds = s.studentIds.filter((x) => x !== id);
+			for (const p of d.providers) unassign(p, [id]);
 		});
 	}
 
 	// Schedules
 
-	createSchedule(): string {
+	/** Adds a Schedule in the Folder the person is in (null for the top level). */
+	createSchedule(folderId: string | null = null): string {
 		const id = newId();
 		this.change((d) =>
 			d.schedules.push({
 				id,
 				name: 'Untitled schedule',
-				color: nextColor(d.schedules.map((s) => s.color)),
-				kind: 'busy',
 				audience: { kind: 'conditions', conditions: [] },
-				windows: []
+				windows: [],
+				folderId
 			})
 		);
 		return id;
@@ -371,25 +461,61 @@ class Store {
 		this.change((d) => (d.schedules = d.schedules.filter((s) => s.id !== id)));
 	}
 
+	// Folders (ADR 0009)
+
+	createFolder(parentId: string | null, name = 'Untitled folder'): string {
+		const id = newId();
+		this.change((d) => d.folders.push({ id, name, color: nextFolderColor(d.folders), parentId }));
+		return id;
+	}
+
+	updateFolder(id: string, fn: (f: Folder) => void) {
+		this.change((d) => {
+			const f = d.folders.find((f) => f.id === id);
+			if (f) fn(f);
+		});
+	}
+
+	/** Moves Schedules and Folders in one step, so one Undo puts them all back. */
+	moveItems(items: { scheduleIds: string[]; folderIds: string[] }, target: string | null) {
+		this.change((d) => moveItems(d, items, target));
+	}
+
+	/** Deletes a Folder with everything inside it; one Undo restores it all. */
+	deleteFolder(id: string) {
+		this.change((d) => removeFolder(d, id));
+	}
+
 	// Sessions
 
 	createSession(span: Omit<Span, 'id'>, studentIds: string[], providerIds: string[]): string {
 		const id = newId();
-		this.change((d) =>
-			d.sessions.push({ ...span, id, title: '', notes: '', studentIds, providerIds })
-		);
+		this.change((d) => {
+			const session = { ...span, id, title: '', notes: '', studentIds, providerIds };
+			d.sessions.push(session);
+			assignSessionStudents(d.providers, session);
+		});
 		return id;
 	}
 
+	/** Students booked in, or Providers added, are Assigned (ADR 0010). */
 	updateSession(id: string, fn: (s: Session) => void) {
 		this.change((d) => {
 			const s = d.sessions.find((s) => s.id === id);
-			if (s) fn(s);
+			if (!s) return;
+			const before = structuredClone(s);
+			fn(s);
+			if (peopleChanged(before, s)) assignSessionStudents(d.providers, s);
 		});
 	}
 
 	setSessions(sessions: Session[]) {
-		this.change((d) => (d.sessions = sessions));
+		this.change((d) => {
+			const old = new Map(d.sessions.map((s) => [s.id, s]));
+			d.sessions = sessions;
+			for (const s of sessions)
+				if (peopleChanged(old.get(s.id), s)) assignSessionStudents(d.providers, s);
+		});
 	}
 
 	/** Move or resize several Sessions as one step. */

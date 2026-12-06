@@ -16,7 +16,7 @@
 	});
 	const items = $derived(
 		[
-			{ key: 'students', label: 'Add your Students', href: '/caseload' },
+			{ key: 'students', label: 'Add your Students', href: '/roster' },
 			{ key: 'schedules', label: 'Add your Schedules', href: '/schedules' },
 			{ key: 'planning', label: 'Start planning', href: '/planner' }
 		].map((i) => ({

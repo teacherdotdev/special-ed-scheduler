@@ -64,22 +64,40 @@ export interface Span {
 	end: Minute;
 }
 
-/** Busy: its Students can't be seen then. Non-preferred: they could be, but would rather not. */
-export type Tier = 'busy' | 'nonPreferred';
+/**
+ * A Block's Kind (ADR 0012). Busy: its Students can't be seen then.
+ * Non-preferred: they could be, but would rather not. Normal: shown for
+ * context only; its time stays Free Time.
+ */
+export type Tier = 'busy' | 'nonPreferred' | 'normal';
 
-/** Protected Time keeps its marked time free for its own Students over every other Schedule. */
-export type ScheduleKind = Tier | 'protected';
+/** The Kinds that take time away from Free Time: every Kind but Normal. */
+export type BlockingTier = Exclude<Tier, 'normal'>;
 
-export type Window = Span;
+/** A Window marks its time Busy or Non-preferred, in its own color, under an optional Label. */
+export interface Window extends Span {
+	tier: Tier;
+	color: string;
+	/** Empty when the Window goes by its Schedule's name. */
+	label: string;
+}
 
 export interface Schedule {
 	id: string;
 	name: string;
-	color: string;
-	/** What its marked time means for its Students; every Window in it is of this kind. */
-	kind: ScheduleKind;
 	audience: Audience;
 	windows: Window[];
+	/** The Folder it sits in on the Schedules page; null or missing at the top level (ADR 0009). */
+	folderId?: string | null;
+}
+
+/** A named, colored place on the Schedules page holding Schedules and other Folders (ADR 0009). */
+export interface Folder {
+	id: string;
+	name: string;
+	color: string;
+	/** null at the top level. */
+	parentId: string | null;
 }
 
 /** A service professional who serves Students in Sessions. */
@@ -89,7 +107,18 @@ export interface Provider {
 	color: string;
 	/** Name of the icon shown with the Provider, from the curated set. */
 	icon: string;
+	/** Whether their Required Minutes are entered per week or per month (ADR 0008). */
+	minutesPeriod: MinutesPeriod;
+	/** Their Caseload: the Students Assigned to them, by id (ADR 0010). */
+	assigned: string[];
+	/** Each Assigned Student's Required Minutes, as entered (in `minutesPeriod`), by Student id. */
+	requiredMinutes: Record<string, number>;
+	/** The Assigned Students this Provider has Marked Scheduled, by id. */
+	markedScheduled: string[];
 }
+
+/** A month counts as 4 weeks, since the Template Week repeats. */
+export type MinutesPeriod = 'week' | 'month';
 
 export interface Session extends Span {
 	title: string;
@@ -103,8 +132,22 @@ export interface AppData {
 	properties: Property[];
 	students: Student[];
 	schedules: Schedule[];
+	/** Folders on the Schedules page; organisation only. */
+	folders: Folder[];
 	sessions: Session[];
 	providers: Provider[];
 	/** The Provider the person using the tool identifies as; unset until they give their name. */
 	meId: string | null;
+	/** Each table's hidden and ordered columns: `roster`, or a Provider's id for their Caseload. */
+	views: Record<string, TableView>;
+}
+
+/**
+ * Which columns a table hides, and the order it shows them in, by column key:
+ * a Property's id, or one of the table's own columns (e.g. `providers`,
+ * `required`). Name is always first and never hidden, so it isn't listed.
+ */
+export interface TableView {
+	order: string[];
+	hidden: string[];
 }

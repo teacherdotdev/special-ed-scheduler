@@ -9,6 +9,13 @@ function ids(prefix: string) {
 	return () => `${prefix}${++n}`;
 }
 
+const noMinutes = () => ({
+	minutesPeriod: 'week' as const,
+	assigned: [] as string[],
+	requiredMinutes: {},
+	markedScheduled: [] as string[]
+});
+
 function source(): AppData {
 	return {
 		properties: [
@@ -24,21 +31,39 @@ function source(): AppData {
 			{
 				id: 'school',
 				name: 'School Hours',
-				color: '#111',
-				kind: 'busy',
 				audience: { kind: 'everyone', conditions: [] },
-				windows: [{ id: 'w1', startDay: 0, endDay: 4, start: 540, end: 855 }]
+				windows: [
+					{
+						id: 'w1',
+						startDay: 0,
+						endDay: 4,
+						start: 540,
+						end: 855,
+						tier: 'busy',
+						color: '#5b6b82',
+						label: ''
+					}
+				]
 			},
 			{
 				id: 'recess',
 				name: '4th Grade Recess',
-				color: '#222',
-				kind: 'busy',
 				audience: {
 					kind: 'conditions',
 					conditions: [{ propertyId: 'g', op: 'anyOf', values: ['4th'] }]
 				},
-				windows: [{ id: 'w2', startDay: 0, endDay: 4, start: 600, end: 645 }]
+				windows: [
+					{
+						id: 'w2',
+						startDay: 0,
+						endDay: 4,
+						start: 600,
+						end: 645,
+						tier: 'busy',
+						color: '#30a46c',
+						label: 'Recess'
+					}
+				]
 			}
 		],
 		sessions: [
@@ -55,7 +80,9 @@ function source(): AppData {
 			}
 		],
 		providers: [],
-		meId: null
+		folders: [],
+		meId: null,
+		views: {}
 	};
 }
 
@@ -76,7 +103,9 @@ function teammate(): AppData {
 		schedules: [],
 		sessions: [],
 		providers: [],
-		meId: null
+		folders: [],
+		meId: null,
+		views: {}
 	};
 }
 
@@ -98,6 +127,15 @@ describe('buildExport', () => {
 		]);
 		expect(file.properties).toHaveLength(3);
 		expect(file).not.toHaveProperty('sessions');
+	});
+
+	it('leaves Folders behind', () => {
+		const data = source();
+		data.folders = [{ id: 'f', name: 'Specials', color: '#d34247', parentId: null }];
+		data.schedules[0].folderId = 'f';
+		const file = buildExport(data, { includeCaseload: false, scheduleIds: ['school'] });
+		expect(file.schedules?.[0]).not.toHaveProperty('folderId');
+		expect(file).not.toHaveProperty('folders');
 	});
 });
 
@@ -135,6 +173,22 @@ describe('applyImport', () => {
 		applyImport(target, file, { includeCaseload: false, scheduleIds: ['school'] }, ids('m'));
 		const allIds = target.schedules.flatMap((s) => [s.id, ...s.windows.map((w) => w.id)]);
 		expect(new Set(allIds).size).toBe(4);
+	});
+
+	it('puts imported Schedules in the Folder being imported into', () => {
+		const file = roundTrip(
+			buildExport(source(), { includeCaseload: false, scheduleIds: ['school'] })
+		);
+		const target = teammate();
+		target.folders = [{ id: 'mine', name: 'Mine', color: '#d34247', parentId: null }];
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['school'] }, ids('n'));
+		applyImport(
+			target,
+			file,
+			{ includeCaseload: false, scheduleIds: ['school'], folderId: 'mine' },
+			ids('m')
+		);
+		expect(target.schedules.map((s) => s.folderId)).toEqual([null, 'mine']);
 	});
 
 	it('merges the Caseload by Name and creates missing Properties', () => {
@@ -265,24 +319,53 @@ describe('older Schedule modes', () => {
 			[0, 4, 855, GRID_END]
 		]);
 		expect(recess.windows).toEqual(source().schedules[1].windows);
-		expect(file.schedules!.every((s) => s.kind === 'busy' && !('mode' in s))).toBe(true);
+		expect(school.windows.every((w) => w.tier === 'busy')).toBe(true);
+		expect(file.schedules!.every((s) => !('mode' in s))).toBe(true);
 	});
 
-	it('carries each Schedule’s kind through an Export', () => {
-		for (const kind of ['nonPreferred', 'protected'] as const) {
-			const data = source();
-			data.schedules[1].kind = kind;
-			const file = roundTrip(
-				buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] })
-			);
-			const target = source();
-			applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
-			expect(target.schedules.at(-1)!.kind).toBe(kind);
-		}
+	it('carries each Window’s tier, color and Label through an Export', () => {
+		const data = source();
+		Object.assign(data.schedules[1].windows[0], {
+			tier: 'nonPreferred',
+			color: '#6e56cf',
+			label: 'Art'
+		});
+		const file = roundTrip(buildExport(data, { includeCaseload: false, scheduleIds: ['recess'] }));
+		const target = source();
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['recess'] }, () => 'new');
+		expect(target.schedules.at(-1)!.windows[0]).toMatchObject({
+			tier: 'nonPreferred',
+			color: '#6e56cf',
+			label: 'Art'
+		});
+	});
+
+	it('leaves out Protected Time Schedules from older files', () => {
+		const old = (name: string, kind: string) => ({
+			...source().schedules[1],
+			name,
+			kind,
+			color: '#0090ff',
+			windows: [{ id: 'w', startDay: 0, endDay: 0, start: 600, end: 645 }]
+		});
+		const file = parseTransferFile(
+			JSON.stringify({
+				app: 'service-scheduler',
+				version: 1,
+				properties: [],
+				schedules: [old('Speech block', 'protected'), old('Reading', 'nonPreferred')]
+			})
+		);
+		expect(file.schedules!.map((s) => s.name)).toEqual(['Reading']);
+		expect(file.schedules![0].windows[0]).toMatchObject({
+			tier: 'nonPreferred',
+			color: '#0090ff',
+			label: ''
+		});
 	});
 });
 
-describe('Schedule colors', () => {
+describe('Window colors', () => {
 	it('travel with the file so teammates see the same colors', () => {
 		const file = roundTrip(
 			buildExport(source(), { includeCaseload: false, scheduleIds: ['school', 'recess'] })
@@ -294,7 +377,11 @@ describe('Schedule colors', () => {
 			{ includeCaseload: false, scheduleIds: ['school', 'recess'] },
 			ids('n')
 		);
-		expect(target.schedules.map((s) => s.color)).toEqual(['#111', '#222']);
+		expect(target.schedules.map((s) => s.windows[0].color)).toEqual(['#5b6b82', '#30a46c']);
+		expect(planImport(teammate(), file).schedules.map((s) => s.colors)).toEqual([
+			['#5b6b82'],
+			['#30a46c']
+		]);
 	});
 
 	it('update retired colors from older files', () => {
@@ -303,10 +390,17 @@ describe('Schedule colors', () => {
 				app: 'service-scheduler',
 				version: 1,
 				properties: [],
-				schedules: [{ ...source().schedules[0], color: '#7c7c75' }]
+				schedules: [
+					{ ...source().schedules[0], windows: [], kind: 'busy', color: '#7c7c75' },
+					{
+						...source().schedules[1],
+						windows: [{ ...source().schedules[1].windows[0], color: '#e93d82' }]
+					}
+				]
 			})
 		);
-		expect(file.schedules?.[0].color).toBe('#5b6b82');
+		expect(file.schedules?.[0]).not.toHaveProperty('color');
+		expect(file.schedules?.[1].windows[0].color).toBe('#d23775');
 	});
 });
 
@@ -314,8 +408,8 @@ describe('Provider weeks', () => {
 	function withProviders(): AppData {
 		const data = source();
 		data.providers = [
-			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic' },
-			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear' }
+			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic', ...noMinutes() },
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes() }
 		];
 		data.sessions = [
 			{ ...data.sessions[0], id: 'x1', studentIds: ['s1'], providerIds: ['pa'] },
@@ -400,5 +494,173 @@ describe('has all of Conditions', () => {
 		expect(target.schedules[0].audience.conditions).toEqual([
 			{ propertyId: svc.id, op: 'allOf', values: ['Speech', 'OT'] }
 		]);
+	});
+});
+
+describe('Required Minutes', () => {
+	function withMinutes(): AppData {
+		const data = source();
+		data.providers = [
+			{
+				id: 'pa',
+				name: 'Ana',
+				color: '#a00',
+				icon: 'mic',
+				minutesPeriod: 'month',
+				assigned: ['s1', 's2'],
+				requiredMinutes: { s1: 120, s2: 60 },
+				markedScheduled: ['s2']
+			},
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes() }
+		];
+		return data;
+	}
+
+	it('travel with the Caseload, keyed by Provider and Student name', () => {
+		const file = buildExport(withMinutes(), { includeCaseload: true, scheduleIds: [] });
+		expect(file.minutes).toEqual([
+			{
+				provider: 'Ana',
+				color: '#a00',
+				icon: 'mic',
+				period: 'month',
+				assigned: ['Iris', 'Lena'],
+				required: { Iris: 120, Lena: 60 },
+				marked: ['Lena']
+			}
+		]);
+		expect(buildExport(withMinutes(), { includeCaseload: false, scheduleIds: [] }).minutes).toBe(
+			undefined
+		);
+	});
+
+	it('leave Student ids out of the Providers in a file', () => {
+		const data = withMinutes();
+		data.sessions = [{ ...data.sessions[0], providerIds: ['pa'] }];
+		const file = buildExport(data, {
+			includeCaseload: false,
+			scheduleIds: [],
+			providerIds: ['pa']
+		});
+		expect(file.providers).toEqual([{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic' }]);
+	});
+
+	it('create a missing Provider on import and match Students by Name', () => {
+		const file = parseTransferFile(
+			JSON.stringify(buildExport(withMinutes(), { includeCaseload: true, scheduleIds: [] }))
+		);
+		const target: AppData = { ...source(), students: [], providers: [] };
+		applyImport(target, file, { includeCaseload: true, scheduleIds: [] }, ids('n'));
+		const [ana] = target.providers;
+		const idOf = (name: string) => target.students.find((s) => s.name === name)!.id;
+		expect(ana).toMatchObject({ name: 'Ana', color: '#a00', minutesPeriod: 'month' });
+		expect(ana.requiredMinutes).toEqual({ [idOf('Iris')]: 120, [idOf('Lena')]: 60 });
+		expect(ana.markedScheduled).toEqual([idOf('Lena')]);
+		expect(planImport(target, file).minutes).toEqual([
+			{ provider: 'Ana', students: 2, exists: true }
+		]);
+	});
+
+	it('convert into an existing Provider’s period', () => {
+		const file = buildExport(withMinutes(), { includeCaseload: true, scheduleIds: [] });
+		const target = source();
+		target.providers = [
+			{ id: 'x', name: 'ana', color: '#00f', icon: 'user', ...noMinutes(), minutesPeriod: 'week' }
+		];
+		applyImport(target, file, { includeCaseload: true, scheduleIds: [] }, ids('n'));
+		expect(target.providers).toHaveLength(1);
+		expect(target.providers[0].requiredMinutes).toEqual({ s1: 30, s2: 15 });
+	});
+});
+
+describe('Caseloads in files (ADR 0010)', () => {
+	const caseload = { includeCaseload: true, scheduleIds: [] };
+	function withCaseloads(): AppData {
+		const data = source();
+		data.providers = [
+			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic', ...noMinutes(), assigned: ['s2'] },
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes() }
+		];
+		return data;
+	}
+
+	it('are version 2 files, and carry each Caseload by Student name', () => {
+		const file = buildExport(withCaseloads(), caseload);
+		expect(file.version).toBe(2);
+		expect(file.minutes).toEqual([
+			{
+				provider: 'Ana',
+				color: '#a00',
+				icon: 'mic',
+				period: 'week',
+				assigned: ['Lena'],
+				required: {},
+				marked: []
+			}
+		]);
+	});
+
+	it('Assign only the Students on the file’s Caseload', () => {
+		const file = roundTrip(buildExport(withCaseloads(), caseload));
+		const target = teammate();
+		applyImport(target, file, caseload, ids('n'));
+		const lena = target.students.find((s) => s.name === 'Lena')!;
+		expect(target.providers).toMatchObject([{ name: 'Ana', assigned: [lena.id] }]);
+	});
+
+	it('add to a Caseload already here rather than replacing it', () => {
+		const file = roundTrip(buildExport(withCaseloads(), caseload));
+		const target = withCaseloads();
+		target.providers[0].assigned = ['s1'];
+		applyImport(target, file, caseload, ids('n'));
+		expect(target.providers[0].assigned).toEqual(['s1', 's2']);
+	});
+
+	it('Assign every Student in a version 1 file to each Provider with minutes in it', () => {
+		const file = roundTrip({
+			app: 'service-scheduler',
+			version: 1,
+			properties: [],
+			students: [
+				{ name: 'Iris', values: {} },
+				{ name: 'Lena', values: {} }
+			],
+			minutes: [
+				{
+					provider: 'Ana',
+					color: '#a00',
+					icon: 'mic',
+					period: null,
+					required: {},
+					marked: ['Lena']
+				}
+			]
+		});
+		const target: AppData = { ...source(), students: [], providers: [] };
+		applyImport(target, file, caseload, ids('n'));
+		const [ana] = target.providers;
+		expect(ana.assigned).toHaveLength(2);
+		expect(ana.minutesPeriod).toBe('week');
+		expect(ana.markedScheduled).toEqual([target.students.find((s) => s.name === 'Lena')!.id]);
+	});
+
+	it('Assign a Provider’s Session Students when their week is imported', () => {
+		const data = withCaseloads();
+		data.sessions = [{ ...data.sessions[0], studentIds: ['s1', 's2'], providerIds: ['pa'] }];
+		const week = { includeCaseload: false, scheduleIds: [], providerIds: ['pa'] };
+		const file = roundTrip(buildExport(data, week));
+		const target = teammate();
+		applyImport(target, file, week, ids('n'));
+		const [ana] = target.providers;
+		expect(ana.assigned.map((id) => target.students.find((s) => s.id === id)!.name)).toEqual([
+			'IRIS',
+			'Lena'
+		]);
+	});
+
+	it('refuse a version newer than the app knows', () => {
+		expect(() =>
+			parseTransferFile(JSON.stringify({ app: 'service-scheduler', version: 3, properties: [] }))
+		).toThrow(TransferError);
 	});
 });
