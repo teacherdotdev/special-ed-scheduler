@@ -15,12 +15,20 @@ The Provider the person using the tool identifies as, named when they first star
 _Avoid_: Default Provider, current user, self
 
 **Student**:
-One child on the Caseload, identified by a unique Name.
+One child on the Roster, identified by a unique Name.
 _Avoid_: Kiddo, kid, client
 
+**Roster**:
+Every Student in the tool, whichever Providers serve them. A Student can be on the Roster and on nobody's Caseload.
+_Avoid_: Caseload (for everyone), class, list
+
 **Caseload**:
-Every Student in the tool, whichever Providers serve them. Which Providers serve a Student follows from their Sessions.
-_Avoid_: Roster, class, list
+The Students Assigned to one Provider. Each Provider has their own; a Student can be on several, or none.
+_Avoid_: Roster (for one Provider's Students), list, kiddos
+
+**Assigned**:
+A Student a Provider is responsible for serving, and so on that Provider's Caseload. Only Assigned Students have Required Minutes or are Marked Scheduled with a Provider, and booking a Student into a Provider's Session Assigns them. Taking a Student off a Caseload clears their Required Minutes and Marked Scheduled with that Provider, but leaves their Sessions.
+_Avoid_: Served, on caseload, linked
 
 **Name**:
 The required, unique, free-text identifier of a Student; need not be a legal name. Unlike a Property, it can't be removed or left unset.
@@ -65,7 +73,7 @@ The rule that decides which Students a Schedule applies to: either Everyone, or 
 _Avoid_: Assignees, filter, criteria, tags
 
 **Everyone**:
-An Audience that matches every Student on the Caseload, present and future.
+An Audience that matches every Student on the Roster, present and future.
 _Avoid_: All students, select all
 
 **Condition**:
@@ -115,13 +123,13 @@ A Session that overlaps time that isn't Free Time for one of its Students, or th
 _Avoid_: Error, clash, soft conflict, warning
 
 **Planner**:
-The screen where you pick a Provider to plan for, select Students (unscheduled ones first), see how many of them are Busy or Non-preferred at each time, and book Sessions into Common Free Time while tracking each Student's Scheduled Minutes against their Required Minutes.
+The screen where you pick a Provider to plan for, select Students from their Caseload (unscheduled ones first, or anyone on the Roster when asked), see how many of them are Busy or Non-preferred at each time, and book Sessions into Common Free Time while tracking each Student's Scheduled Minutes against their Required Minutes.
 _Avoid_: Layout page, scheduling page
 
 ### Sharing
 
 **Export**:
-A file of some Schedules, a Caseload, some Providers' Weeks, or any mix, sent to a teammate so they needn't re-enter it. Importing one adds to what's there, except that an imported Provider's Week replaces the one already there.
+A file of some Schedules, the Roster (with each Provider's Caseload and Required Minutes), some Providers' Weeks, or any mix, sent to a teammate so they needn't re-enter it. Importing one adds to what's there, except that an imported Provider's Week replaces the one already there.
 
 **Provider's Week**:
 All the Sessions one Provider serves, carried in an Export with the Students in them. Re-importing a newer Export of the same Provider (matched by name) brings their Week up to date.
@@ -129,7 +137,7 @@ _Avoid_: Provider schedule (Schedules are something else)
 _Avoid_: Share, template
 
 **Spreadsheet**:
-A CSV or Excel file of Students from another program (e.g. a caseload or student information system), imported by matching each of its columns to Name, an existing Property, a new Property, or nothing. Importing one only adds Students whose Name isn't already on the Caseload.
+A CSV or Excel file of Students from another program (e.g. a caseload or student information system), imported by matching each of its columns to Name, an existing Property, a new Property, or nothing. Importing one only adds Students whose Name isn't already on the Roster.
 _Avoid_: CSV import, roster upload, Export
 
 **Printout**:

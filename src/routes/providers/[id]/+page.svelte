@@ -363,7 +363,8 @@
 					{/each}
 				</ul>
 				<p class="muted">
-					Editing one of those Sessions while {s.name} is in it puts them back on the Caseload.
+					Editing {sessions.length === 1 ? 'that Session' : 'one of those Sessions'} while {s.name} is
+					in it puts them back on the Caseload.
 				</p>
 			{/if}
 			<p class="muted">You can undo this.</p>
