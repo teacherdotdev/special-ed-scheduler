@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Trash2, X } from '@lucide/svelte';
+	import { KIND_NAMES } from '$lib/domain/freeTime';
 	import { PALETTE } from '$lib/domain/palette';
 	import { formatDays, formatRange } from '$lib/domain/time';
 	import type { Schedule, Tier, Window } from '$lib/domain/types';
@@ -28,11 +29,7 @@
 		onfocused?: () => void;
 	} = $props();
 
-	const KINDS: { tier: Tier; label: string }[] = [
-		{ tier: 'busy', label: 'Busy' },
-		{ tier: 'nonPreferred', label: 'Non-preferred' },
-		{ tier: 'normal', label: 'Normal' }
-	];
+	const KINDS: Tier[] = ['busy', 'nonPreferred', 'normal'];
 
 	const blocks = $derived(schedule.windows.filter((w) => ids.includes(w.id)));
 	const block = $derived(blocks.length === 1 ? blocks[0] : undefined);
@@ -80,12 +77,12 @@
 	<section>
 		<h3>Kind</h3>
 		<div class="seg" role="radiogroup" aria-label="Kind">
-			{#each KINDS as k (k.tier)}
+			{#each KINDS as k (k)}
 				<button
 					role="radio"
-					aria-checked={tier === k.tier}
-					class:active={tier === k.tier}
-					onclick={() => onupdate(ids, { tier: k.tier })}>{k.label}</button
+					aria-checked={tier === k}
+					class:active={tier === k}
+					onclick={() => onupdate(ids, { tier: k })}>{KIND_NAMES[k]}</button
 				>
 			{/each}
 		</div>
@@ -147,8 +144,9 @@
 		border: none;
 		border-radius: 0;
 		background: white;
-		padding: 6px 4px;
-		font-size: 13px;
+		padding: 6px 2px;
+		font-size: 12.5px;
+		white-space: nowrap;
 		color: var(--text);
 	}
 	.seg button + button {

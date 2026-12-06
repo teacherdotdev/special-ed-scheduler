@@ -11,8 +11,8 @@
 	const x = (m: number) => ((m - GRID_START) / (GRID_END - GRID_START)) * W;
 
 	/**
-	 * Each Window in its own color: Busy striped and drawn on top,
-	 * Non-preferred a plain tint.
+	 * Each Block in its own color: Busy striped and drawn on top, Non-preferred
+	 * a plain tint, and Normal a faint tint behind a dashed edge, drawn first.
 	 */
 	const uid = $props.id();
 	const patternId = (color: string) => `stripes-${uid}-${color.replace('#', '')}`;
@@ -20,9 +20,12 @@
 		...new Set(schedule.windows.filter((w) => w.tier === 'busy').map((w) => w.color))
 	]);
 
+	const RANK = { normal: 0, nonPreferred: 1, busy: 2 } as const;
+	const OPACITY = { normal: 0.15, nonPreferred: 0.4, busy: 0.75 } as const;
+
 	const rects = $derived(
 		[...schedule.windows]
-			.sort((a, b) => (a.tier === b.tier ? 0 : a.tier === 'busy' ? 1 : -1))
+			.sort((a, b) => RANK[a.tier] - RANK[b.tier])
 			.flatMap((w) =>
 				DAYS.filter((d) => w.startDay <= d && d <= w.endDay).map((d) => ({
 					key: `${w.id}-${d}`,
@@ -30,7 +33,7 @@
 					start: Math.max(w.start, GRID_START),
 					end: Math.min(w.end, GRID_END),
 					color: w.color,
-					busy: w.tier === 'busy'
+					tier: w.tier
 				}))
 			)
 			.filter((r) => r.end > r.start)
@@ -69,7 +72,10 @@
 			height={ROW}
 			rx="2"
 			fill={r.color}
-			fill-opacity={r.busy ? 0.75 : 0.4}
+			fill-opacity={OPACITY[r.tier]}
+			stroke={r.tier === 'normal' ? r.color : undefined}
+			stroke-width={r.tier === 'normal' ? 0.75 : undefined}
+			stroke-dasharray={r.tier === 'normal' ? '1.5 1' : undefined}
 		/>
 	{/each}
 </svg>

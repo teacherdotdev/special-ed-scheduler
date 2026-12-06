@@ -867,6 +867,7 @@
 						<div
 							class="item {variant}"
 							class:busy={item.tier === 'busy'}
+							class:normal={item.tier === 'normal'}
 							class:selected={isSelected || item.look === 'copy'}
 							class:cornered={isSelected && editable && selectedIds.length === 1}
 							class:copying={item.look === 'copy'}
@@ -1160,6 +1161,12 @@
 			color-mix(in srgb, var(--c) 34%, white) 0 6px,
 			color-mix(in srgb, var(--c) 16%, white) 6px 12px
 		);
+	}
+	/* Normal Blocks are only there for context: a faint tint behind a dashed edge. */
+	.item.window.normal {
+		background: color-mix(in srgb, var(--c) 9%, white);
+		border: 1.5px dashed color-mix(in srgb, var(--c) 70%, white);
+		border-left: 4px dashed var(--c);
 	}
 	/* A Session is its Provider's color through and through. */
 	.item.session {

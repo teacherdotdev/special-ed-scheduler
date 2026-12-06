@@ -90,6 +90,7 @@
 					class="item {variant}"
 					class:muted={item.muted}
 					class:busy={item.tier === 'busy'}
+					class:normal={item.tier === 'normal'}
 					style:left="{pct(item.start)}%"
 					style:width="{pct(item.end) - pct(item.start)}%"
 					style:--c={item.color}
@@ -146,6 +147,11 @@
 			color-mix(in srgb, var(--c) 70%, white) 0 3px,
 			color-mix(in srgb, var(--c) 35%, white) 3px 6px
 		);
+	}
+	.item.window.normal {
+		background: color-mix(in srgb, var(--c) 14%, white);
+		outline: 1px dashed color-mix(in srgb, var(--c) 70%, white);
+		outline-offset: -1px;
 	}
 	.item.session {
 		top: 1px;

@@ -20,7 +20,7 @@
 	import GridToolbar from '$lib/components/GridToolbar.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
-	import { windowName } from '$lib/domain/freeTime';
+	import { KIND_NAMES, windowName } from '$lib/domain/freeTime';
 	import { coversDay } from '$lib/domain/spans';
 	import TimeGrid, {
 		type GridRect,
@@ -102,8 +102,7 @@
 			o.windows
 				.filter((w) => coversDay(w, day) && w.start <= minute && minute < w.end)
 				.map(
-					(w) =>
-						`${windowName(w, o)}${w.label.trim() ? ` (${o.name})` : ''}: ${w.tier === 'busy' ? 'Busy' : 'Non-preferred'}`
+					(w) => `${windowName(w, o)}${w.label.trim() ? ` (${o.name})` : ''}: ${KIND_NAMES[w.tier]}`
 				)
 		);
 		return lines.length ? lines : null;

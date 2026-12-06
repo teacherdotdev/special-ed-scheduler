@@ -28,7 +28,14 @@ export function sessionsFor(studentId: string, sessions: Session[]): Session[] {
 	return sessions.filter((s) => s.studentIds.includes(studentId));
 }
 
-/** What a Window goes by: its Label, or its Schedule's name. */
+/** What each Kind of Block is called. */
+export const KIND_NAMES: Record<Tier, string> = {
+	busy: 'Busy',
+	nonPreferred: 'Non-preferred',
+	normal: 'Normal'
+};
+
+/** What a Block goes by: its Label, or its Schedule's name. */
 export function windowName(window: Window, schedule: Schedule): string {
 	return window.label.trim() || schedule.name || 'Untitled schedule';
 }
