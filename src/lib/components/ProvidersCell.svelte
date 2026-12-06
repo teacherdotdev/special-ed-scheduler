@@ -189,16 +189,17 @@
 	.cell:focus {
 		outline: none;
 	}
+	/* The same shape as an OptionBadge, tinted with the Provider's own color. */
 	.badge {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 1px 8px 1px 6px;
-		border-radius: 999px;
-		font-size: 12px;
-		color: var(--text);
-		background: color-mix(in srgb, var(--c) 16%, white);
-		border: 1px solid color-mix(in srgb, var(--c) 45%, white);
+		padding: 1px 7px;
+		border-radius: 4px;
+		font-size: 13px;
+		line-height: 1.5;
+		color: color-mix(in srgb, var(--c) 40%, #1f2328);
+		background: color-mix(in srgb, var(--c) 18%, white);
 		white-space: nowrap;
 	}
 	.search {
