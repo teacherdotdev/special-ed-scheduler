@@ -31,7 +31,10 @@
 		nonPreferred: number;
 	}
 
-	/** Another Schedule's Window, drawn faded behind the items for reference. It can't be touched. */
+	/**
+	 * A Block drawn faded behind the items for reference, such as another
+	 * Schedule's while drawing, or a Normal Block in the Planner. It can't be touched.
+	 */
 	export interface OverlayBlock extends GridRect {
 		key: string;
 		color: string;
@@ -851,6 +854,7 @@
 						<div
 							class="overlay"
 							class:busy={o.tier === 'busy'}
+							class:normal={o.tier === 'normal'}
 							style:--c={o.color}
 							style:top="{o.startDay * ROW_H + PAD}px"
 							style:height="{(o.endDay - o.startDay + 1) * ROW_H - 2 * PAD}px"
@@ -1122,6 +1126,14 @@
 			color-mix(in srgb, var(--c) 11%, white) 0 6px,
 			color-mix(in srgb, var(--c) 4%, white) 6px 12px
 		);
+	}
+	/* A Normal Block is only an outline, named at the top, so shading shows through. */
+	.overlay.normal {
+		align-items: flex-start;
+		background: none;
+		border: 1.5px dashed color-mix(in srgb, var(--c) 75%, white);
+		color: color-mix(in srgb, var(--c) 60%, #1f2328);
+		opacity: 1;
 	}
 	.overlay span {
 		padding: 1px 5px;

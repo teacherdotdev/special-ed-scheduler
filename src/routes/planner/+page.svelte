@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { blockersFor, conflictLevel, plannerLayers } from '$lib/domain/freeTime';
+	import { blockersFor, conflictLevel, normalBlocksFor, plannerLayers } from '$lib/domain/freeTime';
 	import { busyFill, nonPreferredFill } from '$lib/domain/palette';
 	import {
 		NO_PROVIDER_COLOR,
@@ -8,6 +8,7 @@
 		resolvePlanningFor
 	} from '$lib/domain/providers';
 	import { applySpanAction, eraseFromSpan, replaceSpan } from '$lib/domain/spans';
+	import { coversDay } from '$lib/domain/spans';
 	import { DAYS, SNAP } from '$lib/domain/time';
 	import type { Day, Minute, Session } from '$lib/domain/types';
 	import { CalendarPlus, Printer, UsersRound } from '@lucide/svelte';
@@ -25,6 +26,7 @@
 		type GridItem,
 		type GridRect,
 		type MenuAction,
+		type OverlayBlock,
 		type RectChange
 	} from '$lib/components/TimeGrid.svelte';
 	import { handleGridKeys } from '$lib/components/shortcuts';
@@ -126,6 +128,23 @@
 		return null;
 	}
 
+	/** The selected Students' Normal Blocks: outlines for context, never shading (ADR 0012). */
+	const normalBlocks = $derived(
+		plannerUi.showNormal ? normalBlocksFor(chosen, data.schedules) : []
+	);
+	const overlay = $derived<OverlayBlock[]>(
+		normalBlocks.map((n) => ({
+			key: `${n.scheduleId}-${n.block.id}`,
+			startDay: n.block.startDay,
+			endDay: n.block.endDay,
+			start: n.block.start,
+			end: n.block.end,
+			color: n.block.color,
+			tier: 'normal',
+			name: n.name
+		}))
+	);
+
 	function tooltip(day: Day, minute: Minute): string[] | null {
 		if (chosen.length === 0) return null;
 		const range: [Minute, Minute] = [minute, minute + SNAP];
@@ -142,10 +161,16 @@
 		}
 		for (const id of busy) nonPreferred.delete(id);
 		const of = `of ${chosen.length}`;
+		const normal = normalBlocks
+			.filter((n) => coversDay(n.block, day) && n.block.start <= minute && minute < n.block.end)
+			.map(
+				(n) => `${n.name} (Normal): ${n.studentIds.map((id) => nameOf.get(id) ?? id).join(', ')}`
+			);
 		const lines = [
 			...(busy.size ? [`Busy for ${busy.size} ${of}`] : []),
 			...(nonPreferred.size ? [`Non-preferred for ${nonPreferred.size} ${of}`] : []),
-			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`)
+			...[...byBlocker].map(([label, names]) => `${label}: ${names.join(', ')}`),
+			...normal
 		];
 		return lines.length ? lines : null;
 	}
@@ -320,6 +345,7 @@
 				noun="Session"
 				variant="session"
 				{background}
+				{overlay}
 				{tooltip}
 				{mergeBlocker}
 				onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
@@ -334,6 +360,10 @@
 		</div>
 		<div class="legend">
 			<span class="key"><span class="sw free"></span> Common Free Time</span>
+			<label class="key toggle-key" title="Show the selected Students’ Normal Blocks, for context">
+				<input type="checkbox" bind:checked={plannerUi.showNormal} />
+				<span class="sw normal"></span> Normal Blocks
+			</label>
 			<span class="key">
 				<span class="sw" style:background={busyFill()}></span>
 				<span class="sw" style:background={busyFill(3)}></span>
@@ -440,6 +470,16 @@
 	.sw.free {
 		background: white;
 		border-color: #c9cbd1;
+	}
+	.sw.normal {
+		background: none;
+		border: 1.5px dashed #8b919c;
+	}
+	.toggle-key {
+		cursor: pointer;
+	}
+	.toggle-key input {
+		margin: 0;
 	}
 	.sw.session {
 		background: #8b919c;

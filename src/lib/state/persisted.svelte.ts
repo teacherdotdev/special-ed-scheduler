@@ -45,6 +45,8 @@ export const plannerUi = new Persisted('service-scheduler:v1:ui:planner', {
 	showAll: false,
 	/** Students go by their initials across the Planner, Printout and Calendar File. */
 	showInitials: false,
+	/** Whether the selected Students' Normal Blocks are drawn, for context (ADR 0012). */
+	showNormal: true,
 	/** The Planner's zoom and scroll, kept across refreshes and page changes. */
 	view: null as View | null
 }).value;
