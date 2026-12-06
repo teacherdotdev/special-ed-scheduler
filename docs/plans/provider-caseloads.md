@@ -14,7 +14,7 @@ People see the new words everywhere. The JSON keys in saved data and files don't
 
 1. **Provider page.** Clicking a Provider's card opens `/providers/[id]`, with breadcrumbs `Providers › Name`. It holds the Caseload table, the per week / per month choice, **Assign Students** and **Plan**.
 2. **Assignment is stored.** It lives in `Provider.assigned`, a list of Student ids, separate from Sessions.
-3. **The Roster loses its Minutes columns.** Required Minutes are entered only on the Provider page. The Roster gains a read-only **Providers** column of colored badges.
+3. **The Roster loses its Minutes columns.** Required Minutes are entered only on the Provider page. The Roster gains a **Providers** column of colored badges. It was first read-only, then made an editable picker like a Multi-select: picking a Provider Assigns the Student, and removing one asks first when minutes, a mark or Sessions would be affected (ADR 0010).
 4. **Booking stays in the Planner.** The Provider page shows Required Minutes, Scheduled Minutes and status, and has a **Plan** button.
 5. **The Planner lists the Provider's Caseload only.** A **Show all Students** toggle reaches everyone else. Booking an unassigned Student into a Session, or adding them to one, Assigns them to that Session's Providers. Planning for Everyone lists the whole Roster.
 6. **Assigning.** Use a searchable multi-select picker, or **Assign everyone matching** with Conditions. Matching is one-time, not a live rule.

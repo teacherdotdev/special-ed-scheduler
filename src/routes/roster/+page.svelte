@@ -2,13 +2,14 @@
 	import { ChevronDown, Contact, FileDown, FileUp, Sheet, Trash2 } from '@lucide/svelte';
 	import { sessionsFor } from '$lib/domain/freeTime';
 	import { meFirst } from '$lib/domain/providers';
-	import type { Student } from '$lib/domain/types';
+	import type { Provider, Student } from '$lib/domain/types';
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Popover from '$lib/components/Popover.svelte';
-	import PropertyIcon from '$lib/components/PropertyIcon.svelte';
+	import ProvidersCell from '$lib/components/ProvidersCell.svelte';
 	import StudentTable, { type ExtraColumn } from '$lib/components/StudentTable.svelte';
 	import UndoButtons from '$lib/components/UndoButtons.svelte';
+	import UnassignDialog, { unassignLoses } from '$lib/components/UnassignDialog.svelte';
 	import { importer } from '$lib/state/importer.svelte';
 	import { store } from '$lib/state/store.svelte';
 
@@ -17,6 +18,16 @@
 	let deletingStudent = $state<Student | null>(null);
 	let exporting = $state(false);
 	let importing = $state(false);
+	/** A Student coming off a Caseload who'd lose minutes, a mark or Sessions with it, awaiting confirmation. */
+	let unassigning = $state<{ student: Student; provider: Provider } | null>(null);
+
+	/** Takes a Student off a Caseload straight away, unless they'd lose something; then asks first. */
+	function removeProvider(student: Student, providerId: string) {
+		const provider = data.providers.find((p) => p.id === providerId);
+		if (!provider) return;
+		if (unassignLoses(data, provider, student)) unassigning = { student, provider };
+		else store.unassignStudents(provider.id, [student.id]);
+	}
 
 	/** The Providers whose Caseload a Student is on, Me first (ADR 0010). */
 	const providersOf = (s: Student) =>
@@ -42,17 +53,12 @@
 </script>
 
 {#snippet providersCell(s: Student)}
-	{@const providers = providersOf(s)}
-	<div class="badges" title={providers.length ? undefined : 'Not on any Provider’s Caseload'}>
-		{#each providers as p (p.id)}
-			<a class="badge" href="/providers/{p.id}" style:--c={p.color} title="{p.name}’s Caseload">
-				<PropertyIcon name={p.icon} size={11} />
-				{p.name}
-			</a>
-		{:else}
-			<span class="none">None</span>
-		{/each}
-	</div>
+	<ProvidersCell
+		providers={meFirst(data.providers, data.meId)}
+		assigned={providersOf(s).map((p) => p.id)}
+		onassign={(id) => store.assignStudents(id, [s.id])}
+		onremove={(id) => removeProvider(s, id)}
+	/>
 {/snippet}
 
 {#snippet deleteButton(s: Student)}
@@ -157,6 +163,14 @@
 	</Modal>
 {/if}
 
+{#if unassigning}
+	<UnassignDialog
+		provider={unassigning.provider}
+		student={unassigning.student}
+		onclose={() => (unassigning = null)}
+	/>
+{/if}
+
 {#if exporting}
 	<ExportDialog
 		initial={{ includeCaseload: true, scheduleIds: [] }}
@@ -198,40 +212,5 @@
 	}
 	.row-action:focus-visible {
 		opacity: 1;
-	}
-	/* One line, scrolling sideways like a Multi-select cell, so rows keep the cells' height. */
-	.badges {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		height: 36px;
-		box-sizing: border-box;
-		padding: 0 8px;
-		white-space: nowrap;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.badge {
-		flex: none;
-	}
-	.badge {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 1px 8px 1px 6px;
-		border-radius: 999px;
-		font-size: 12px;
-		color: var(--text);
-		text-decoration: none;
-		background: color-mix(in srgb, var(--c) 16%, white);
-		border: 1px solid color-mix(in srgb, var(--c) 45%, white);
-		white-space: nowrap;
-	}
-	.badge:hover {
-		background: color-mix(in srgb, var(--c) 26%, white);
-	}
-	.none {
-		font-size: 12px;
-		color: var(--muted);
 	}
 </style>
