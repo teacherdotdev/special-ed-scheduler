@@ -149,7 +149,7 @@ A CSV or Excel file of Students from another program (e.g. a caseload or student
 _Avoid_: CSV import, roster upload, Export
 
 **Printout**:
-The Planner's Sessions on paper (or as a PDF): the week at a glance with each Session's Students in full, then each day's Sessions with their Notes.
+The Planner's Sessions on paper (or as a PDF), printed Condensed or Full. Condensed is the week at a glance on one landscape page, where a crowded Session shows "+N more". Full adds a portrait page for each day with Sessions, listing every Session's Students and Notes in full, with that day's Normal Blocks for the printed Students.
 _Avoid_: Export, report, PDF export
 
 **Calendar File**:
