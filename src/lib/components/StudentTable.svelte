@@ -59,7 +59,9 @@
 	import { NAME_PROPERTY_ID, type Property, type PropertyType } from '$lib/domain/types';
 	import {
 		columnsInView,
+		dropSlot,
 		neighbourOf,
+		placementForSlot,
 		withHidden,
 		withMoved,
 		withPlacedBeside
@@ -162,6 +164,89 @@
 		left: neighbourOf(allKeys, view, key, 'left') !== null,
 		right: neighbourOf(allKeys, view, key, 'right') !== null
 	});
+
+	// Dragging a header to move its column, as in Notion. A plain click still
+	// opens the header's menu: a drag starts only once the pointer has moved.
+
+	const DRAG_THRESHOLD = 5;
+	let wrap: HTMLDivElement | undefined = $state();
+	let headerDrag = $state<{
+		key: string;
+		pointerId: number;
+		startX: number;
+		startY: number;
+		active: boolean;
+	} | null>(null);
+	/** Where the drop line is drawn, in the table's scrolled coordinates, and how tall. */
+	let dropLine = $state<{ x: number; height: number } | null>(null);
+	/** The drop the pointer is over, if it would move the column. */
+	let dropAt: { beside: string; side: 'left' | 'right' } | null = null;
+	/** Set when a drag ends, so the click that follows doesn't open the header's menu. */
+	let swallowClick = false;
+
+	function onHeaderPointerDown(e: PointerEvent) {
+		if (e.pointerType === 'mouse' && e.button !== 0) return;
+		const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
+		if (!th || (e.target as HTMLElement).closest('.aside')) return;
+		headerDrag = {
+			key: th.dataset.col!,
+			pointerId: e.pointerId,
+			startX: e.clientX,
+			startY: e.clientY,
+			active: false
+		};
+	}
+
+	function onHeaderPointerMove(e: PointerEvent) {
+		const d = headerDrag;
+		if (!d || e.pointerId !== d.pointerId) return;
+		if (!d.active) {
+			if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD) return;
+			d.active = true;
+			openHeader = null;
+		}
+		const ths = [...(wrap?.querySelectorAll<HTMLElement>('thead th[data-col]') ?? [])];
+		const edges = ths.map((th) => th.getBoundingClientRect());
+		const slot = dropSlot(edges, e.clientX);
+		dropAt = placementForSlot(shown, d.key, slot);
+		if (!dropAt || !wrap) {
+			dropLine = null;
+			return;
+		}
+		const edge = slot < edges.length ? edges[slot].left : edges[edges.length - 1].right;
+		const box = wrap.getBoundingClientRect();
+		dropLine = {
+			x: edge - box.left - wrap.clientLeft + wrap.scrollLeft,
+			height: wrap.querySelector('table')?.offsetHeight ?? 0
+		};
+	}
+
+	function endHeaderDrag(e: PointerEvent, drop: boolean) {
+		const d = headerDrag;
+		if (!d || e.pointerId !== d.pointerId) return;
+		if (d.active) {
+			if (drop && dropAt)
+				store.setView(viewKey, withPlacedBeside(allKeys, view, d.key, dropAt.beside, dropAt.side));
+			swallowClick = true;
+			setTimeout(() => (swallowClick = false));
+		} else if (drop && e.pointerType === 'touch') {
+			// A tap opens the menu here rather than waiting for its click, which a
+			// touch screen can drop after a swipe on a header; any click that does
+			// follow is ignored.
+			openHeader = openHeader === d.key ? null : d.key;
+			swallowClick = true;
+			setTimeout(() => (swallowClick = false), 400);
+		}
+		headerDrag = null;
+		dropLine = null;
+		dropAt = null;
+	}
+
+	function cancelHeaderDrag() {
+		headerDrag = null;
+		dropLine = null;
+		dropAt = null;
+	}
 
 	/** Adds a Property beside a column in this table, then opens its menu to name it. */
 	function insertBeside(beside: string, side: 'left' | 'right', type: PropertyType) {
@@ -472,20 +557,53 @@
 	{/if}
 {/snippet}
 
-<div class="table-wrap">
+<svelte:window
+	onpointermove={onHeaderPointerMove}
+	onpointerup={(e) => endHeaderDrag(e, true)}
+	onpointercancel={(e) => endHeaderDrag(e, false)}
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && headerDrag?.active) cancelHeaderDrag();
+	}}
+/>
+
+<div class="table-wrap" class:dragging-header={headerDrag?.active} bind:this={wrap}>
+	{#if dropLine}
+		<div
+			class="drop-line"
+			style:left="{dropLine.x}px"
+			style:height="{dropLine.height}px"
+			aria-hidden="true"
+		></div>
+	{/if}
 	<!-- Keys come from each cell's own control; the table only moves focus between them. -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<table onkeydown={onGridKeydown}>
-		<thead>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<thead
+			onpointerdown={onHeaderPointerDown}
+			onclickcapture={(e) => {
+				if (!swallowClick) return;
+				swallowClick = false;
+				e.stopPropagation();
+				e.preventDefault();
+			}}
+		>
 			<tr>
 				<th class="name-col">{@render nameHeader()}</th>
 				{#each shown as key (key)}
 					{@const p = propertyByKey.get(key)}
 					{@const extra = extraByKey.get(key)}
 					{#if p}
-						<th>{@render propertyHeader(p)}</th>
+						<th data-col={p.id} class:dragged={headerDrag?.active && headerDrag.key === p.id}>
+							{@render propertyHeader(p)}
+						</th>
 					{:else if extra}
-						<th class="extra-col" style:width={extra.width ? `${extra.width}px` : undefined}>
+						<th
+							class="extra-col"
+							data-col={extra.key}
+							class:dragged={headerDrag?.active && headerDrag.key === extra.key}
+							style:width={extra.width ? `${extra.width}px` : undefined}
+						>
 							{@render extraHeader(extra)}
 						</th>
 					{/if}
@@ -712,6 +830,7 @@
 		margin: 6px 4px 2px;
 	}
 	.table-wrap {
+		position: relative;
 		background: white;
 		border: 1px solid var(--line);
 		border-radius: 10px;
@@ -729,6 +848,28 @@
 		text-align: left;
 		min-width: 150px;
 		height: 36px;
+	}
+	/* Headers are drag handles: on a touch screen a swipe on one moves its column instead of scrolling. */
+	th[data-col] {
+		touch-action: none;
+	}
+	th.dragged {
+		opacity: 0.45;
+	}
+	.dragging-header,
+	.dragging-header :global(*) {
+		cursor: grabbing !important;
+		user-select: none;
+	}
+	.drop-line {
+		position: absolute;
+		top: 0;
+		width: 3px;
+		margin-left: -1.5px;
+		background: var(--accent);
+		border-radius: 2px;
+		pointer-events: none;
+		z-index: 3;
 	}
 	th {
 		font-weight: 500;

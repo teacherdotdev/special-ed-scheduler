@@ -90,3 +90,29 @@ export function withPlacedBeside(
 		hidden: columns.filter((c) => c.hidden).map((c) => c.key)
 	};
 }
+
+/**
+ * Which gap a dragged header would drop into: 0 is before the first shown
+ * column, `edges.length` after the last. Each column's midpoint splits it
+ * between the gaps on either side.
+ */
+export function dropSlot(edges: { left: number; right: number }[], x: number): number {
+	const i = edges.findIndex((e) => x < (e.left + e.right) / 2);
+	return i < 0 ? edges.length : i;
+}
+
+/**
+ * Where dropping a column into a gap puts it, as a place beside a shown
+ * column; null when that gap is either side of the column itself.
+ */
+export function placementForSlot(
+	shown: string[],
+	key: string,
+	slot: number
+): { beside: string; side: 'left' | 'right' } | null {
+	const from = shown.indexOf(key);
+	if (from < 0 || slot === from || slot === from + 1) return null;
+	return slot < shown.length
+		? { beside: shown[slot], side: 'left' }
+		: { beside: shown[shown.length - 1], side: 'right' };
+}
