@@ -199,11 +199,20 @@
 	.row-action:focus-visible {
 		opacity: 1;
 	}
+	/* One line, scrolling sideways like a Multi-select cell, so rows keep the cells' height. */
 	.badges {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: center;
 		gap: 4px;
-		padding: 5px 8px;
+		height: 36px;
+		box-sizing: border-box;
+		padding: 0 8px;
+		white-space: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.badge {
+		flex: none;
 	}
 	.badge {
 		display: inline-flex;
