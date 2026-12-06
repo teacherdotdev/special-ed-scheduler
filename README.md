@@ -14,7 +14,7 @@ pnpm check    # type-check
 pnpm build    # static SPA in build/
 ```
 
-## Deploying
+## Deploy
 
 The app is a static SPA served by Cloudflare Workers as static assets, configured in [`wrangler.jsonc`](./wrangler.jsonc). There's no Worker code: Cloudflare serves `build/`, and any other address returns the app so client-side routes like `/planner` load directly.
 
