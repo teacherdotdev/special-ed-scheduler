@@ -4,6 +4,7 @@ import {
 	commonFreeTime,
 	conflictLevel,
 	freeTime,
+	normalBlocksFor,
 	plannerLayers,
 	resolveStudent,
 	sessionConflicts
@@ -249,5 +250,61 @@ describe('sessionConflicts', () => {
 				blockers: [{ label: 'Reading', kind: 'session', id: 'y', level: 'busy' }]
 			}
 		]);
+	});
+});
+
+describe('Normal Blocks', () => {
+	const normal: { tier: Tier } = { tier: 'normal' };
+	const lunch = schedule('lunch', 'Lunch 4th', [win('l', [0, 4], 700, 730, normal)]);
+	const lunchEveryone = schedule(
+		'lunchAll',
+		'Lunch',
+		[win('la', [0, 0], 760, 790, { tier: 'normal', label: 'Lunch', color: '#30a46c' })],
+		everyone
+	);
+
+	it('leave Free Time and Common Free Time as they are', () => {
+		const without = data([schoolHours]);
+		const withLunch = data([schoolHours, lunch, lunchEveryone]);
+		expect(freeTime(timmy, withLunch, 0)).toEqual(freeTime(timmy, without, 0));
+		expect(commonFreeTime([timmy, stacy], withLunch, 0)).toEqual(
+			commonFreeTime([timmy, stacy], without, 0)
+		);
+	});
+
+	it('are neither Busy nor Non-preferred in the Planner', () => {
+		expect(plannerLayers([timmy, stacy], [lunch, lunchEveryone], 0)).toEqual([]);
+		expect(resolveStudent(timmy, [lunch], 0)).toEqual({ busy: [], nonPreferred: [] });
+	});
+
+	it('never block a Session or make a Conflict', () => {
+		const s = session({ start: 700, end: 790 });
+		const all = data([lunch, lunchEveryone], [s]);
+		expect(blockersFor(timmy, all, 0, [700, 790], { excludeSessionId: s.id })).toEqual([]);
+		expect(sessionConflicts(s, all)).toEqual([]);
+		expect(conflictLevel(s, all)).toBeNull();
+	});
+
+	it('are listed with the selected Students each applies to', () => {
+		const busyRecess = schedule('r', 'Recess', [win('rb', [0, 0], 600, 645)], everyone);
+		expect(normalBlocksFor([timmy, stacy], [lunch, lunchEveryone, busyRecess])).toEqual([
+			{
+				scheduleId: 'lunch',
+				block: lunch.windows[0],
+				name: 'Lunch 4th',
+				studentIds: ['t']
+			},
+			{
+				scheduleId: 'lunchAll',
+				block: lunchEveryone.windows[0],
+				name: 'Lunch',
+				studentIds: ['t', 's']
+			}
+		]);
+	});
+
+	it('are left out when they apply to none of the selected Students', () => {
+		expect(normalBlocksFor([stacy], [lunch])).toEqual([]);
+		expect(normalBlocksFor([], [lunchEveryone])).toEqual([]);
 	});
 });

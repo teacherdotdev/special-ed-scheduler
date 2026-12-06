@@ -57,7 +57,7 @@ export function protectedScheduleNames(schedules: unknown): string[] {
 }
 
 const asTier = (t: unknown): Tier | undefined =>
-	t === 'busy' || t === 'nonPreferred' ? t : undefined;
+	t === 'busy' || t === 'nonPreferred' || t === 'normal' ? t : undefined;
 
 /**
  * Schedules used to be Allow (only the marked time is open) or Deny (the marked

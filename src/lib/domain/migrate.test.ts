@@ -181,6 +181,13 @@ describe('migrateSchedules', () => {
 		}
 	});
 
+	it('keeps Normal Blocks Normal', () => {
+		const [s] = migrateSchedules([
+			{ ...legacy('x', 'deny', []), windows: tiered(['normal', 'busy']) }
+		] as unknown as Schedule[]);
+		expect(s.windows.map((w) => w.tier)).toEqual(['normal', 'busy']);
+	});
+
 	it('keeps the Window tiers of Schedules from before they had a kind', () => {
 		const [s] = migrateSchedules([
 			{ ...legacy('x', 'deny', []), windows: tiered(['busy', 'nonPreferred']) }

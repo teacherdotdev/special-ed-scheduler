@@ -2,7 +2,17 @@ import { matchesAudience } from './audience';
 import { intersect, overlaps, subtract, union, type Interval } from './intervals';
 import { coversDay } from './spans';
 import { GRID_END, GRID_START } from './time';
-import type { AppData, Day, Schedule, Session, Span, Student, Tier, Window } from './types';
+import type {
+	AppData,
+	BlockingTier,
+	Day,
+	Schedule,
+	Session,
+	Span,
+	Student,
+	Tier,
+	Window
+} from './types';
 
 const WHOLE_DAY: Interval[] = [[GRID_START, GRID_END]];
 
@@ -51,7 +61,30 @@ export function markedFor(student: Student, schedules: Schedule[], day: Day): Ma
 	);
 }
 
-const intervalsOf = (marked: Marked[], tier: Tier): Interval[] =>
+/** A Normal Block shown in the Planner, with the selected Students it applies to. */
+export interface NormalBlock {
+	scheduleId: string;
+	block: Window;
+	/** Its Label, or its Schedule's name. */
+	name: string;
+	studentIds: string[];
+}
+
+/**
+ * Every Normal Block that applies to at least one of the Students, in Schedule
+ * order, with which of them it applies to (ADR 0012).
+ */
+export function normalBlocksFor(students: Student[], schedules: Schedule[]): NormalBlock[] {
+	return schedules.flatMap((s) => {
+		const studentIds = students.filter((st) => matchesAudience(st, s.audience)).map((st) => st.id);
+		if (!studentIds.length) return [];
+		return s.windows
+			.filter((w) => w.tier === 'normal')
+			.map((block) => ({ scheduleId: s.id, block, name: windowName(block, s), studentIds }));
+	});
+}
+
+const intervalsOf = (marked: Marked[], tier: BlockingTier): Interval[] =>
 	union(marked.filter((m) => m.tier === tier).map((m) => [m.start, m.end] as Interval));
 
 /** One Student's Schedules resolved on their own: where they're Busy, and where only Non-preferred. */
@@ -139,7 +172,7 @@ export function plannerLayers(students: Student[], schedules: Schedule[], day: D
 }
 
 /** Busy: Busy time or another Session. Non-preferred: only Non-preferred time. */
-export type ConflictLevel = Tier;
+export type ConflictLevel = BlockingTier;
 
 export interface Blocker {
 	label: string;
@@ -160,7 +193,8 @@ export function blockersFor(
 	const seen = new Set<string>();
 	for (const s of schedulesFor(student, data.schedules)) {
 		for (const w of s.windows) {
-			if (!overlaps(spansOnDay([w], day), [range])) continue;
+			// A Normal Block is there for context; it never keeps anyone from being seen.
+			if (w.tier === 'normal' || !overlaps(spansOnDay([w], day), [range])) continue;
 			const name = windowName(w, s);
 			const label = w.label.trim() ? `${name} (${s.name || 'Untitled schedule'})` : name;
 			const key = `${s.id}|${label}|${w.tier}`;

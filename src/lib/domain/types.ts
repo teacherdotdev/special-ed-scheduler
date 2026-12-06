@@ -64,8 +64,15 @@ export interface Span {
 	end: Minute;
 }
 
-/** Busy: its Students can't be seen then. Non-preferred: they could be, but would rather not. */
-export type Tier = 'busy' | 'nonPreferred';
+/**
+ * A Block's Kind (ADR 0012). Busy: its Students can't be seen then.
+ * Non-preferred: they could be, but would rather not. Normal: shown for
+ * context only; its time stays Free Time.
+ */
+export type Tier = 'busy' | 'nonPreferred' | 'normal';
+
+/** The Kinds that take time away from Free Time: every Kind but Normal. */
+export type BlockingTier = Exclude<Tier, 'normal'>;
 
 /** A Window marks its time Busy or Non-preferred, in its own color, under an optional Label. */
 export interface Window extends Span {
