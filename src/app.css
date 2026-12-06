@@ -120,16 +120,10 @@ h1 {
 	display: none;
 }
 @media print {
+	/* Every printed page is landscape Letter: mixing orientations in one job trips up print software. */
 	@page {
-		size: landscape;
-		margin: 12mm;
-	}
-	/* The Printout's week page is landscape; a Full Printout's day pages are portrait. */
-	@page week {
 		size: letter landscape;
-	}
-	@page day {
-		size: letter portrait;
+		margin: 12mm;
 	}
 	:root {
 		background: white;

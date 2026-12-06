@@ -11,7 +11,7 @@
 	/**
 	 * The Planner's Sessions laid out for paper, shown only when printing.
 	 * Condensed is the landscape week at a glance, where a crowded Session
-	 * shows "+N more". Full adds a portrait page for each day with Sessions,
+	 * shows "+N more". Full adds a landscape page for each day with Sessions,
 	 * where nothing is cut off, with the day's Normal Blocks for context.
 	 */
 	let {
@@ -326,12 +326,8 @@
 		font-weight: 600;
 		color: #555;
 	}
-	/* Named pages: the week is landscape, each day portrait (see app.css). */
-	.week-page {
-		page: week;
-	}
+	/* Each day starts a new page; every page is landscape (see app.css). */
 	.day-page {
-		page: day;
 		break-before: page;
 	}
 	.day-page h2 {
