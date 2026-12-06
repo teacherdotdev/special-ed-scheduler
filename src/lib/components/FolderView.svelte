@@ -370,7 +370,7 @@
 					</div>
 					<div class="bottom">
 						<div class="muted meta">
-							{plural(members, 'Student')} · {plural(s.windows.length, 'Window')}
+							{plural(members, 'Student')} · {plural(s.windows.length, 'Block')}
 						</div>
 						<ScheduleThumbnail schedule={s} />
 					</div>

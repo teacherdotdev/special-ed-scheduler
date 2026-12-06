@@ -45,27 +45,35 @@ _Avoid_: Tag, choice, badge
 ### Schedules
 
 **Schedule**:
-A named weekly layer of time that applies to some Students, made of Windows that are each Busy or Non-preferred (e.g. "Specials", where PE is Busy and Library is Non-preferred).
+A named weekly layer of time that applies to some Students, made of Blocks that are each Busy, Non-preferred or Normal (e.g. "Specials", where PE is Busy and Library is Non-preferred).
 _Avoid_: Calendar, layer, Allow Schedule, Deny Schedule, blocking schedule
 
-**Window**:
-One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Each Window is Busy or Non-preferred, has its own colour, and may have a Label. Colour is only for telling Windows apart; it doesn't change what the time means. Windows in the same Schedule may overlap; overlapping time counts once, as Busy if any of them is.
-_Avoid_: Block, slot, event, span
+**Block**:
+One stretch of time within a Schedule, sharing the same start and end across one or more Linked Days. Each Block has a Kind (Busy, Non-preferred or Normal), its own colour, and may have a Label. Colour is only for telling Blocks apart; it doesn't change what the time means. Blocks in the same Schedule may overlap; overlapping time counts once, as Busy if any of them is.
+_Avoid_: Window, slot, event, span
+
+**Kind**:
+What a Block's time means for its Students: Busy, Non-preferred or Normal.
+_Avoid_: Tier, type, status
 
 **Label**:
-The optional name of one Window (e.g. "Art" in "Specials"), the same on all its Linked Days. A Window without one goes by its Schedule's name.
+The optional name of one Block (e.g. "Art" in "Specials"), the same on all its Linked Days. A Block without one goes by its Schedule's name.
 _Avoid_: Title, name, event name
 
 **Busy**:
-The kind of Window whose Students can't be seen in its time (e.g. Recess).
+The Kind of Block whose Students can't be seen in its time (e.g. Recess).
 _Avoid_: Blocked, unavailable, hard
 
 **Non-preferred**:
-The kind of Window whose Students could be seen in its time, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
+The Kind of Block whose Students could be seen in its time, but would rather not be (e.g. during reading). It isn't Free Time, and a Session there is a Non-preferred Conflict.
 _Avoid_: Warning, soft, preferred-not, avoid
 
+**Normal**:
+The Kind of Block shown for context only (e.g. Lunch, so a Provider sees the whole day). Its time stays Free Time, and a Session there is no Conflict. The Planner outlines the selected Students' Normal Blocks.
+_Avoid_: Free, reference, non-blocking, label-only
+
 **Linked Days**:
-The contiguous run of weekdays a Window (or Session) covers together, so editing its time on one changes it on all (e.g. Mon–Fri, or Thu–Fri).
+The contiguous run of weekdays a Block (or Session) covers together, so editing its time on one changes it on all (e.g. Mon–Fri, or Thu–Fri).
 _Avoid_: Recurrence, repeat
 
 **Audience**:
@@ -91,7 +99,7 @@ _Avoid_: Calendar week
 ### Planning
 
 **Free Time**:
-For one Student, the time outside all of their Schedules' Windows, less their Sessions. Overlapping Windows make a Student no more Busy than one.
+For one Student, the time outside all of their Schedules' Busy and Non-preferred Blocks, less their Sessions. Overlapping Blocks make a Student no more Busy than one.
 _Avoid_: Open time, availability
 
 **Common Free Time**:

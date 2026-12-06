@@ -287,8 +287,8 @@
 	>
 		<DroppedProtectedTime names={store.droppedProtected} />
 		<p class="muted">
-			Each Window in a Schedule is now Busy or Non-preferred on its own, with its own color and an
-			optional Label.
+			Each Block in a Schedule now has its own Kind (Busy, Non-preferred or Normal), its own color
+			and an optional Label.
 		</p>
 	</Modal>
 {/if}

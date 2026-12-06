@@ -9,3 +9,5 @@ Once Non-preferred existed, the SLP we work with found Protected Time more confu
 ## Consequences
 
 Existing Protected Time Schedules, whether in saved data, Exports or Backups, are deleted when loaded or imported, and a one-time notice names each one. Nothing else means the same thing, so converting them would quietly change Free Time. Busy and Non-preferred Schedules become Schedules whose Windows are all Busy or all Non-preferred, so nobody's Free Time changes. Each existing Window takes its Schedule's stored colour. The old editor drew by kind (red or yellow) and never showed that colour, so existing Schedules change colour after the upgrade, but each Schedule's Windows stay one colour.
+
+(Amended by ADR 0012: a Window is now called a Block, and its kind can also be Normal, which marks time for context without changing Free Time.)

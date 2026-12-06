@@ -280,9 +280,10 @@
 			/>
 
 			<section>
-				<h3>Windows</h3>
+				<h3>Blocks</h3>
 				<p class="muted help">
-					Right-click a Window to mark it Busy or Non-preferred, or label it.
+					Click a Block to label it and set its Kind: Busy, Non-preferred, or Normal for context
+					only.
 				</p>
 			</section>
 
@@ -362,7 +363,7 @@
 		<div class="canvas">
 			<GridToolbar
 				bind:tool={editorUi.tool}
-				noun="Window"
+				noun="Block"
 				selection={{
 					count: selectedIds.length,
 					mergeReason: grid?.getMergeReason() ?? null,
@@ -380,7 +381,7 @@
 					{items}
 					tool={editorUi.tool}
 					{selectedIds}
-					noun="Window"
+					noun="Block"
 					variant="window"
 					onselect={(ids, isSettled) => select(ids, isSettled ?? true)}
 					{oncreate}
