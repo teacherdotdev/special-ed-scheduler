@@ -67,6 +67,8 @@ export interface ExportChoice {
 	scheduleIds: string[];
 	/** Providers whose weeks to include; none when omitted. */
 	providerIds?: string[];
+	/** On import, the Folder the chosen Schedules land in; the top level when omitted (ADR 0009). */
+	folderId?: string | null;
 }
 
 function usedPropertyIds(audience: Audience): string[] {
@@ -100,7 +102,8 @@ export function buildExport(data: AppData, choice: ExportChoice): TransferFile {
 		const minutes = data.providers.flatMap((p) => fileMinutes(p, data.students));
 		if (minutes.length) file.minutes = minutes;
 	}
-	if (schedules.length) file.schedules = schedules;
+	// Folders stay behind: a teammate's Folders are their own (ADR 0009).
+	if (schedules.length) file.schedules = schedules.map(({ folderId: _, ...s }) => s);
 	if (providers.length) {
 		const nameOf = new Map(data.students.map((s) => [s.id, s.name]));
 		file.providers = providers.map(({ id, name, color, icon }) => ({ id, name, color, icon }));
@@ -320,7 +323,8 @@ export function applyImport(
 			id: newId(),
 			name: s.name,
 			audience,
-			windows: s.windows.map((w) => ({ ...w, id: newId() }))
+			windows: s.windows.map((w) => ({ ...w, id: newId() })),
+			folderId: choice.folderId ?? null
 		});
 	}
 

@@ -84,6 +84,7 @@ const data = (schedules: Schedule[], sessions: Session[] = []): AppData => ({
 	schedules,
 	sessions,
 	providers: [],
+	folders: [],
 	meId: null
 });
 

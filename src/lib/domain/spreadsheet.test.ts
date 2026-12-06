@@ -26,6 +26,7 @@ function data(): AppData {
 		schedules: [],
 		sessions: [],
 		providers: [],
+		folders: [],
 		meId: null
 	};
 }

@@ -75,6 +75,7 @@ function source(): AppData {
 			}
 		],
 		providers: [],
+		folders: [],
 		meId: null
 	};
 }
@@ -96,6 +97,7 @@ function teammate(): AppData {
 		schedules: [],
 		sessions: [],
 		providers: [],
+		folders: [],
 		meId: null
 	};
 }
@@ -118,6 +120,15 @@ describe('buildExport', () => {
 		]);
 		expect(file.properties).toHaveLength(3);
 		expect(file).not.toHaveProperty('sessions');
+	});
+
+	it('leaves Folders behind', () => {
+		const data = source();
+		data.folders = [{ id: 'f', name: 'Specials', color: '#d34247', parentId: null }];
+		data.schedules[0].folderId = 'f';
+		const file = buildExport(data, { includeCaseload: false, scheduleIds: ['school'] });
+		expect(file.schedules?.[0]).not.toHaveProperty('folderId');
+		expect(file).not.toHaveProperty('folders');
 	});
 });
 
@@ -155,6 +166,22 @@ describe('applyImport', () => {
 		applyImport(target, file, { includeCaseload: false, scheduleIds: ['school'] }, ids('m'));
 		const allIds = target.schedules.flatMap((s) => [s.id, ...s.windows.map((w) => w.id)]);
 		expect(new Set(allIds).size).toBe(4);
+	});
+
+	it('puts imported Schedules in the Folder being imported into', () => {
+		const file = roundTrip(
+			buildExport(source(), { includeCaseload: false, scheduleIds: ['school'] })
+		);
+		const target = teammate();
+		target.folders = [{ id: 'mine', name: 'Mine', color: '#d34247', parentId: null }];
+		applyImport(target, file, { includeCaseload: false, scheduleIds: ['school'] }, ids('n'));
+		applyImport(
+			target,
+			file,
+			{ includeCaseload: false, scheduleIds: ['school'], folderId: 'mine' },
+			ids('m')
+		);
+		expect(target.schedules.map((s) => s.folderId)).toEqual([null, 'mine']);
 	});
 
 	it('merges the Caseload by Name and creates missing Properties', () => {

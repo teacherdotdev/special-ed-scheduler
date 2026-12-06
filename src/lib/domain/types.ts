@@ -80,6 +80,17 @@ export interface Schedule {
 	name: string;
 	audience: Audience;
 	windows: Window[];
+	/** The Folder it sits in on the Schedules page; null or missing at the top level (ADR 0009). */
+	folderId?: string | null;
+}
+
+/** A named, colored place on the Schedules page holding Schedules and other Folders (ADR 0009). */
+export interface Folder {
+	id: string;
+	name: string;
+	color: string;
+	/** null at the top level. */
+	parentId: string | null;
 }
 
 /** A service professional who serves Students in Sessions. */
@@ -115,6 +126,8 @@ export interface AppData {
 	properties: Property[];
 	students: Student[];
 	schedules: Schedule[];
+	/** Folders on the Schedules page; organisation only. */
+	folders: Folder[];
 	sessions: Session[];
 	providers: Provider[];
 	/** The Provider the person using the tool identifies as; unset until they give their name. */

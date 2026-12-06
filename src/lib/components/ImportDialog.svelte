@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { planImport, type TransferFile } from '$lib/domain/transfer';
+	import { importer } from '$lib/state/importer.svelte';
 	import { store } from '$lib/state/store.svelte';
 	import DroppedProtectedTime from './DroppedProtectedTime.svelte';
 	import Modal from './Modal.svelte';
@@ -30,7 +31,12 @@
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	function importNow() {
-		store.importFile(file, { includeCaseload, scheduleIds, providerIds });
+		store.importFile(file, {
+			includeCaseload,
+			scheduleIds,
+			providerIds,
+			folderId: importer.folderId
+		});
 		onclose();
 	}
 </script>
@@ -62,7 +68,8 @@
 	{/if}
 
 	{#if plan.schedules.length}
-		<div class="row strong">Schedules</div>
+		{@const into = store.data.folders.find((f) => f.id === importer.folderId)}
+		<div class="row strong">Schedules{into ? `, into “${into.name}”` : ''}</div>
 		<div class="list">
 			{#each plan.schedules as s (s.id)}
 				<label class="row">

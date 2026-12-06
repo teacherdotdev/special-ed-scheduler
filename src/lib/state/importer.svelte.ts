@@ -21,6 +21,8 @@ class Importer {
 	restoring = $state<{ data: AppData; filename: string; dropped: string[] } | null>(null);
 	spreadsheet = $state<{ sheets: SheetTable[]; filename: string } | null>(null);
 	error = $state<string | null>(null);
+	/** The Folder open on the Schedules page, where imported Schedules land; null elsewhere. */
+	folderId = $state<string | null>(null);
 
 	async open(f: File | undefined) {
 		if (!f) return;

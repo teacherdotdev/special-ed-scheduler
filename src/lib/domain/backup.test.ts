@@ -6,7 +6,16 @@ import type { AppData } from './types';
 const data: AppData = {
 	properties: [{ ...newProperty('p1', 'Grade', 'select'), options: ['K'] }],
 	students: [{ id: 's1', name: 'Ava', values: { p1: 'K' } }],
-	schedules: [],
+	schedules: [
+		{
+			id: 'r',
+			name: 'Recess',
+			audience: { kind: 'everyone', conditions: [] },
+			windows: [],
+			folderId: 'f'
+		}
+	],
+	folders: [{ id: 'f', name: 'Specials', color: '#30a46c', parentId: null }],
 	sessions: [
 		{
 			id: 'x1',
@@ -50,6 +59,15 @@ describe('backup', () => {
 		expect(parsed.providers).toEqual([]);
 		expect(parsed.meId).toBeNull();
 		expect(parsed.sessions[0].providerIds).toEqual([]);
+	});
+
+	it('gives an older backup no Folders, with every Schedule at the top level', () => {
+		const old = JSON.parse(JSON.stringify(buildBackup(data)));
+		delete old.data.folders;
+		for (const s of old.data.schedules) delete s.folderId;
+		const parsed = parseBackup(old);
+		expect(parsed.folders).toEqual([]);
+		expect(parsed.schedules[0].folderId).toBeNull();
 	});
 
 	it('rejects transfer files and incomplete backups', () => {

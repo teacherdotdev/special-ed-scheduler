@@ -1,3 +1,4 @@
+import { repairFolders } from './folders';
 import { spansOnDay } from './freeTime';
 import { subtract } from './intervals';
 import { defaultIcon, ensureOptions } from './options';
@@ -192,5 +193,7 @@ export function migrateData(data: AppData): AppData {
 	dropEmptyValues(next.students);
 	ensureOptions(next);
 	repairSpans(next);
+	// Folders came later; older data has none, so every Schedule sits at the top level.
+	repairFolders(next);
 	return next;
 }

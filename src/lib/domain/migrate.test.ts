@@ -221,6 +221,21 @@ describe('migrateData', () => {
 		} as unknown as AppData);
 		expect(data.providers.map((p) => p.color)).toEqual(['#d34247', '#0090ff']);
 	});
+
+	it('loads a save from before Folders with every Schedule at the top level', () => {
+		const data = migrateData({
+			properties: [],
+			students: [],
+			schedules: [
+				{ id: 's', name: 'Recess', audience: { kind: 'everyone', conditions: [] }, windows: [] }
+			],
+			sessions: [],
+			providers: [],
+			meId: null
+		} as unknown as AppData);
+		expect(data.folders).toEqual([]);
+		expect(data.schedules[0].folderId).toBeNull();
+	});
 });
 
 describe('Required Minutes', () => {

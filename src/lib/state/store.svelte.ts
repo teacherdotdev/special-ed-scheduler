@@ -7,11 +7,13 @@ import {
 	newProperty,
 	withOption
 } from '$lib/domain/options';
+import { moveItems, nextFolderColor, removeFolder } from '$lib/domain/folders';
 import { findProviderByName, newProvider } from '$lib/domain/providers';
 import { applySpreadsheet, type Mapping, type Table } from '$lib/domain/spreadsheet';
 import { applyImport, type ExportChoice, type TransferFile } from '$lib/domain/transfer';
 import type {
 	AppData,
+	Folder,
 	Property,
 	PropertyType,
 	PropertyValue,
@@ -42,6 +44,7 @@ function emptyData(): AppData {
 		],
 		students: [],
 		schedules: [],
+		folders: [],
 		sessions: [],
 		providers: [],
 		meId: null
@@ -187,6 +190,7 @@ class Store {
 			d.properties = backup.properties;
 			d.students = backup.students;
 			d.schedules = backup.schedules;
+			d.folders = backup.folders;
 			d.sessions = backup.sessions;
 			d.providers = backup.providers;
 			d.meId = backup.meId;
@@ -397,14 +401,16 @@ class Store {
 
 	// Schedules
 
-	createSchedule(): string {
+	/** Adds a Schedule in the Folder the person is in (null for the top level). */
+	createSchedule(folderId: string | null = null): string {
 		const id = newId();
 		this.change((d) =>
 			d.schedules.push({
 				id,
 				name: 'Untitled schedule',
 				audience: { kind: 'conditions', conditions: [] },
-				windows: []
+				windows: [],
+				folderId
 			})
 		);
 		return id;
@@ -423,6 +429,33 @@ class Store {
 
 	deleteSchedule(id: string) {
 		this.change((d) => (d.schedules = d.schedules.filter((s) => s.id !== id)));
+	}
+
+	// Folders (ADR 0009)
+
+	createFolder(parentId: string | null, name = 'Untitled folder'): string {
+		const id = newId();
+		this.change((d) =>
+			d.folders.push({ id, name, color: nextFolderColor(d.folders), parentId })
+		);
+		return id;
+	}
+
+	updateFolder(id: string, fn: (f: Folder) => void) {
+		this.change((d) => {
+			const f = d.folders.find((f) => f.id === id);
+			if (f) fn(f);
+		});
+	}
+
+	/** Moves Schedules and Folders in one step, so one Undo puts them all back. */
+	moveItems(items: { scheduleIds: string[]; folderIds: string[] }, target: string | null) {
+		this.change((d) => moveItems(d, items, target));
+	}
+
+	/** Deletes a Folder with everything inside it; one Undo restores it all. */
+	deleteFolder(id: string) {
+		this.change((d) => removeFolder(d, id));
 	}
 
 	// Sessions

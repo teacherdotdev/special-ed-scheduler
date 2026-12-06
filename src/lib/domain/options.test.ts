@@ -38,6 +38,7 @@ function data(): AppData {
 		],
 		sessions: [],
 		providers: [],
+		folders: [],
 		meId: null
 	};
 }
