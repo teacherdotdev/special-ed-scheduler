@@ -1,4 +1,4 @@
-import { normalizeText, textValues } from './audience';
+import { textValues } from './audience';
 import { NAME_PROPERTY_ID, type Property, type Student } from './types';
 
 export type SortDir = 'asc' | 'desc';
@@ -11,16 +11,20 @@ export interface CaseloadSort {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-function compareLists(a: number[], b: number[]): number {
-	for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+/** Two lists of values compared item by item, A to Z, a shorter list first on a tie. */
+function compareLists(a: string[], b: string[]): number {
+	for (let i = 0; i < Math.min(a.length, b.length); i++) {
+		const order = collator.compare(a[i], b[i]);
+		if (order) return order;
+	}
 	return a.length - b.length;
 }
 
 /**
  * The Caseload in one column's order. Names and Text sort alphabetically, with
- * numbers in number order ("Room 9" before "Room 10"); Select and Multi-select
- * sort by Option order, so Grade runs K, 1st, 2nd…; Checkboxes put checked
- * first. Students with no value go last either way, and ties keep their order.
+ * numbers in number order ("Room 9" before "Room 10"). Select and Multi-select
+ * sort alphabetically too, not in Option order (which is only the order Options
+ * were made), so Grade runs 1st, 2nd… K. Checkboxes put checked first. Students with no value go last either way, and ties keep their order.
  */
 export function sortStudents(
 	students: Student[],
@@ -37,22 +41,12 @@ export function sortStudents(
 		return [...students].sort((a, b) => sign * (rank(a) - rank(b)));
 	}
 
-	const ranks = property?.type === 'select' || property?.type === 'multiSelect';
-	const keys = property ? property.options.map(normalizeText) : [];
-	const rank = (v: string) => {
-		const i = keys.indexOf(normalizeText(v));
-		return i < 0 ? keys.length : i;
-	};
-	const valuesOf = (s: Student) => textValues(s, property?.id ?? NAME_PROPERTY_ID);
+	// A Multi-select's own Options are put A to Z first, so its first one leads.
+	const valuesOf = (s: Student) =>
+		[...textValues(s, property?.id ?? NAME_PROPERTY_ID)].sort(collator.compare);
 	return [...students].sort((a, b) => {
 		const [va, vb] = [valuesOf(a), valuesOf(b)];
 		if (!va.length || !vb.length) return Number(!va.length) - Number(!vb.length);
-		const order = ranks
-			? compareLists(
-					va.map(rank).sort((x, y) => x - y),
-					vb.map(rank).sort((x, y) => x - y)
-				)
-			: collator.compare(va[0], vb[0]);
-		return sign * order;
+		return sign * compareLists(va, vb);
 	});
 }
