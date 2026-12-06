@@ -25,6 +25,10 @@ pnpm deploy       # build, then deploy (wrangler asks you to log in the first ti
 
 To deploy from git instead, connect the repository in the Cloudflare dashboard (Workers & Pages → Create → Import a repository). Use `pnpm build` as the build command and `npx wrangler deploy` as the deploy command.
 
+### Previews
+
+With "Builds for non-production branches" turned on (Worker → Settings → Build), every push to a branch other than `main` uploads a version without making it live, at a URL named after the branch: `preview` is at `https://preview-special-ed-scheduler.<subdomain>.workers.dev`. Each preview URL has its own local storage, so it starts empty; import a backup to try it with data.
+
 ## Layout
 
 - `src/lib/domain/`: framework-free model: Audiences, interval math, Free Time, Window/Session splitting, import/export (`transfer.ts`)

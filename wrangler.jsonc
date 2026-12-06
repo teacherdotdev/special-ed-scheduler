@@ -3,6 +3,8 @@
 {
 	"name": "special-ed-scheduler",
 	"compatibility_date": "2025-09-01",
+	// Non-production branches get their own URL, e.g. preview-special-ed-scheduler.<subdomain>.workers.dev.
+	"preview_urls": true,
 	"assets": {
 		"directory": "./build",
 		// Any address opens the app, which routes on the client (adapter-static's index.html fallback).
