@@ -257,13 +257,24 @@
 			provider={focused}
 			names={nameOf}
 		/>
-		<label
-			class="initials"
-			title="Show Students by their initials here, in the Printout and in the Calendar File"
-		>
-			<input type="checkbox" bind:checked={plannerUi.showInitials} />
-			Show initials
-		</label>
+		<div class="toggles">
+			{#if focused}
+				<label
+					class="toggle"
+					title="List every Student on the Roster, not just those on {focused.name}’s Caseload. Booking one of them Assigns them to {focused.name}."
+				>
+					<input type="checkbox" bind:checked={plannerUi.showAll} />
+					Show all Students
+				</label>
+			{/if}
+			<label
+				class="toggle"
+				title="Show Students by their initials here, in the Printout and in the Calendar File"
+			>
+				<input type="checkbox" bind:checked={plannerUi.showInitials} />
+				Show initials
+			</label>
+		</div>
 	</aside>
 
 	<div class="center">
@@ -480,13 +491,18 @@
 		flex: 1;
 		min-height: 0;
 	}
-	.initials {
+	.toggles {
 		display: flex;
-		align-items: center;
+		flex-direction: column;
 		gap: 8px;
 		margin-top: auto;
 		padding-top: 12px;
 		border-top: 1px solid var(--line);
+	}
+	.toggle {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		font-size: 13px;
 		color: var(--muted);
 		cursor: pointer;

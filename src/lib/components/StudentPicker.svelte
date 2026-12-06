@@ -42,7 +42,6 @@
 	const students = $derived(
 		provider && !showAll ? roster.filter((s) => onCaseload.has(s.id)) : roster
 	);
-	const offCaseload = $derived(provider ? roster.length - onCaseload.size : 0);
 	const matching = $derived(
 		students.filter(
 			(s) =>
@@ -175,19 +174,6 @@
 		<input placeholder="Search Students" bind:value={query} />
 	</div>
 	<ConditionsEditor addLabel="Filter" conditions={filters} onchange={(c) => (filters = c)} />
-	{#if provider}
-		<label
-			class="show-all"
-			title="List every Student on the Roster, not just those on {provider.name}’s Caseload. Booking one of them Assigns them to {provider.name}."
-		>
-			<input type="checkbox" bind:checked={showAll} />
-			<span
-				>Show all Students{#if offCaseload > 0}<span class="muted off-count"
-						>{offCaseload} not on {provider.name}’s Caseload</span
-					>{/if}</span
-			>
-		</label>
-	{/if}
 
 	<div class="list-head">
 		<label>
@@ -304,17 +290,6 @@
 		flex-direction: column;
 		gap: 10px;
 		min-height: 0;
-	}
-	.show-all {
-		display: flex;
-		align-items: flex-start;
-		gap: 6px;
-		font-size: 13px;
-		cursor: pointer;
-	}
-	.off-count {
-		display: block;
-		font-size: 12px;
 	}
 	.off {
 		display: inline-flex;
