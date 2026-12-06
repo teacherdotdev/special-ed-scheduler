@@ -1239,8 +1239,10 @@
 		font-weight: 600;
 		color: var(--muted);
 	}
+	/* Blocks stack by size, and a busy week runs their z-index past the panels'; keep it in here. */
 	.track {
 		position: relative;
+		isolation: isolate;
 		box-sizing: content-box;
 		cursor: default;
 		border: 1px solid var(--line-strong);
