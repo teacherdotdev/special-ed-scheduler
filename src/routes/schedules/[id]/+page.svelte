@@ -9,6 +9,7 @@
 		mergeConditions,
 		propertyName
 	} from '$lib/domain/audience';
+	import { folderHref } from '$lib/domain/folders';
 	import { nextColor, windowColors } from '$lib/domain/palette';
 	import { applySpanAction, eraseFromSpans, replaceSpan } from '$lib/domain/spans';
 	import type { Day, Tier, Window } from '$lib/domain/types';
@@ -398,8 +399,9 @@
 			danger
 			oncancel={() => (confirmingDelete = false)}
 			onconfirm={() => {
+				const back = folderHref(schedule.folderId ?? null);
 				store.deleteSchedule(schedule.id);
-				goto('/schedules');
+				goto(back);
 			}}
 		>
 			<p>

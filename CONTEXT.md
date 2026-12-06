@@ -72,6 +72,10 @@ _Avoid_: All students, select all
 One test on a Student's Property within an Audience: a Select Property "is any of" given Options, a Multi-select Property "has any of" or "has all of" given Options, a Text Property "is any of" given values its Students have, or a Checkbox Property "is checked"/"is unchecked". Name can also be used in a Condition, the same way as Text. An Audience has at most one Condition per Property, so choosing more values always widens a Condition (or, for "has all of", narrows it) and never makes an impossible pair like "Grade is 4th" and "Grade is 5th".
 _Avoid_: Filter, rule, clause
 
+**Folder**:
+A named, colored place on the Schedules page that holds Schedules and other Folders, nested to any depth. Every Schedule and Folder sits in exactly one Folder or at the top level. A Folder is only for organizing: it never changes a Schedule's Audience, Free Time or Conflicts, and it doesn't travel in an Export. Its color is only for telling Folders apart. Deleting a Folder deletes everything inside it, and Undo restores it all.
+_Avoid_: Group, category, tag, directory
+
 **Template Week**:
 The single repeating Monday–Friday week all Schedules and Sessions are defined on; it has no calendar dates.
 _Avoid_: Calendar week

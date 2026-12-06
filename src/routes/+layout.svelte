@@ -19,6 +19,8 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import NamePrompt from '$lib/components/NamePrompt.svelte';
 	import { handleUndoKeys } from '$lib/components/shortcuts';
+	import { folderDrag, folderDrop } from '$lib/components/folderDrag.svelte';
+	import { folderHref, folderPath } from '$lib/domain/folders';
 	import type { AppData } from '$lib/domain/types';
 	import { importer } from '$lib/state/importer.svelte';
 	import { onboarding } from '$lib/state/persisted.svelte';
@@ -37,13 +39,27 @@
 		{ href: '/planner', label: 'Planner', icon: LayoutGrid }
 	];
 
-	type Crumb = { label: string; href?: string };
+	/** `folder` is set on crumbs for the Schedules page or a Folder, which cards can be dropped on. */
+	type Crumb = { label: string; href?: string; folder?: { id: string | null; color?: string } };
+	/** Schedules, then each Folder down to `folderId`, all as links. */
+	const folderCrumbs = (folderId: string | null): Crumb[] => [
+		{ label: 'Schedules', href: '/schedules', folder: { id: null } },
+		...folderPath(store.data.folders, folderId).map((f) => ({
+			label: f.name,
+			href: folderHref(f.id),
+			folder: { id: f.id, color: f.color }
+		}))
+	];
 	const crumbs = $derived.by((): Crumb[] => {
 		const path = page.url.pathname;
+		if (path.startsWith('/schedules/folder/')) {
+			const id = decodeURIComponent(path.slice('/schedules/folder/'.length));
+			return folderCrumbs(id);
+		}
 		if (path.startsWith('/schedules/')) {
 			const id = decodeURIComponent(path.slice('/schedules/'.length));
-			const name = store.data.schedules.find((s) => s.id === id)?.name ?? 'Schedule';
-			return [{ label: 'Schedules', href: '/schedules' }, { label: name }];
+			const schedule = store.data.schedules.find((s) => s.id === id);
+			return [...folderCrumbs(schedule?.folderId ?? null), { label: schedule?.name ?? 'Schedule' }];
 		}
 		const tab = (
 			{ '/settings/about': 'About', '/settings/privacy': 'Privacy' } as Record<string, string>
@@ -157,8 +173,19 @@
 					{#each crumbs as crumb, i (i)}
 						<li>
 							{#if i > 0}<ChevronRight size={14} aria-hidden="true" />{/if}
+							{#if crumb.folder?.color}
+								<span class="dot" style:background={crumb.folder.color} aria-hidden="true"></span>
+							{/if}
 							{#if crumb.href && i < crumbs.length - 1}
-								<a href={crumb.href}>{crumb.label}</a>
+								{#if crumb.folder}
+									<a
+										href={crumb.href}
+										class:target={folderDrag.over === (crumb.folder.id ?? '__top__')}
+										use:folderDrop={crumb.folder.id}>{crumb.label}</a
+									>
+								{:else}
+									<a href={crumb.href}>{crumb.label}</a>
+								{/if}
 							{:else}
 								<span aria-current="page">{crumb.label}</span>
 							{/if}
@@ -407,6 +434,18 @@
 		color: var(--text);
 		text-decoration: underline;
 		text-underline-offset: 4px;
+	}
+	.crumbs a.target {
+		color: var(--text);
+		background: var(--accent-soft);
+		outline: 2px solid var(--accent);
+		border-radius: 4px;
+	}
+	.crumbs .dot {
+		width: 9px;
+		height: 9px;
+		border-radius: 3px;
+		flex: none;
 	}
 	.crumbs [aria-current='page'] {
 		color: var(--text);

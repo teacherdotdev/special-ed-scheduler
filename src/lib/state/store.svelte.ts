@@ -435,9 +435,7 @@ class Store {
 
 	createFolder(parentId: string | null, name = 'Untitled folder'): string {
 		const id = newId();
-		this.change((d) =>
-			d.folders.push({ id, name, color: nextFolderColor(d.folders), parentId })
-		);
+		this.change((d) => d.folders.push({ id, name, color: nextFolderColor(d.folders), parentId }));
 		return id;
 	}
 

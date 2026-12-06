@@ -137,3 +137,7 @@ export function repairFolders(data: AppData): void {
 export function nextFolderColor(folders: Folder[]): string {
 	return nextColor(folders.map((f) => f.color));
 }
+
+/** The Schedules page for a Folder, or the top level. */
+export const folderHref = (id: string | null) =>
+	id ? `/schedules/folder/${encodeURIComponent(id)}` : '/schedules';
