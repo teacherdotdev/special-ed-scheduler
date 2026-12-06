@@ -124,6 +124,13 @@ h1 {
 		size: landscape;
 		margin: 12mm;
 	}
+	/* The Printout's week page is landscape; a Full Printout's day pages are portrait. */
+	@page week {
+		size: letter landscape;
+	}
+	@page day {
+		size: letter portrait;
+	}
 	:root {
 		background: white;
 	}

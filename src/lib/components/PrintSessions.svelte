@@ -1,24 +1,31 @@
 <script lang="ts">
 	import { DAY_NAMES, DAYS, GRID_END, GRID_START, formatRange, formatTime } from '$lib/domain/time';
 	import { NO_PROVIDER_COLOR } from '$lib/domain/providers';
-	import type { Day, Provider, Session } from '$lib/domain/types';
+	import { dayAgenda } from '$lib/domain/printDay';
+	import type { Day, Provider, Schedule, Session, Student } from '$lib/domain/types';
 	import type { StudentLine } from '$lib/domain/sessionDetails';
 	import type { Attachment } from 'svelte/attachments';
 	import PropertyIcon from './PropertyIcon.svelte';
 	import { bandLayout } from './bands';
 
 	/**
-	 * The Planner's Sessions laid out for paper, shown only when printing:
-	 * the week at a glance with every Session's Students in full, then each
-	 * day's Sessions with their Notes.
+	 * The Planner's Sessions laid out for paper, shown only when printing.
+	 * Condensed is the landscape week at a glance, where a crowded Session
+	 * shows "+N more". Full adds a portrait page for each day with Sessions,
+	 * where nothing is cut off, with the day's Normal Blocks for context.
 	 */
 	let {
+		mode,
 		sessions,
 		linesOf,
 		providers,
 		forProvider,
-		forNames
+		forNames,
+		students,
+		schedules,
+		nameOf
 	}: {
+		mode: 'condensed' | 'full';
 		sessions: Session[];
 		/** A Session's Students, each with the Properties shown in Sessions. */
 		linesOf: (s: Session) => StudentLine[];
@@ -26,7 +33,21 @@
 		/** The Provider whose week this is; unset for Everyone. */
 		forProvider?: string;
 		forNames: string[];
+		students: Student[];
+		/** The Schedules whose Normal Blocks may print; none to leave them out. */
+		schedules: Schedule[];
+		/** What each Student goes by: their Name, or initials. */
+		nameOf: Map<string, string>;
 	} = $props();
+
+	/** Full's day pages: only days with Sessions, each its rows in time order. */
+	const dayPages = $derived(
+		mode === 'full'
+			? DAYS.map((d) => ({ d, rows: dayAgenda(sessions, d, students, schedules) })).filter(
+					({ rows }) => rows.some((r) => r.kind === 'sessions')
+				)
+			: []
+	);
 
 	const providersOf = (s: Session) =>
 		s.providerIds.map((id) => providers.find((p) => p.id === id)).filter((p) => !!p);
@@ -93,99 +114,117 @@
 	const printed = new Date().toLocaleDateString(undefined, { dateStyle: 'long' });
 </script>
 
+{#snippet title()}{forProvider ? `${forProvider}’s Sessions` : 'Sessions'}{/snippet}
+
 <div class="print-only sheet">
-	<header>
-		<h1>{forProvider ? `${forProvider}’s Sessions` : 'Sessions'}</h1>
-		<p>
-			{forNames.length ? `With ${forNames.join(', ')}` : 'All Students'} · {sessions.length} Session{sessions.length ===
-			1
-				? ''
-				: 's'} · Printed {printed}
-		</p>
-	</header>
+	<section class="week-page">
+		<header>
+			<h1>{@render title()}</h1>
+			<p>
+				{forNames.length ? `With ${forNames.join(', ')}` : 'All Students'} · {sessions.length} Session{sessions.length ===
+				1
+					? ''
+					: 's'} · Printed {printed}
+			</p>
+		</header>
 
-	<div class="week">
-		<div class="hours">
-			{#each hours as h (h)}<span style:left="{pct(h)}%">{formatTime(h)}</span>{/each}
-		</div>
-		{#each days as { d, placed } (d)}
-			<div class="day">
-				<div class="dname">{DAY_NAMES[d].slice(0, 3)}</div>
-				<div class="track">
-					{#each hours as h (h)}<i style:left="{pct(h)}%"></i>{/each}
-					{#each placed as { s, lines, band, of } (s.id)}
-						{@const ps = providersOf(s)}
-						<div
-							class="block"
-							style:--c={ps[0]?.color ?? NO_PROVIDER_COLOR}
-							style:left="{pct(s.start)}%"
-							style:width="{pct(s.end) - pct(s.start)}%"
-							style:top="{(band / of) * 100}%"
-							style:height="{100 / of}%"
-							{@attach fit(lines)}
-						>
-							<div class="head">
-								{#each ps as p (p.id)}<PropertyIcon name={p.icon} size={9} />{/each}
-								{#if s.title || !lines.length}<strong>{s.title || 'Untitled Session'}</strong>{/if}
-								<span class="when">{formatRange(s.start, s.end)}</span>
-							</div>
-							{#if ps.length && !(ps.length === 1 && ps[0].name === forProvider)}<div class="who">
-									{ps.map((p) => p.name).join(' + ')}
-								</div>{/if}
-							{#each lines as line, i (i)}
-								<div class="line">
-									{line.name}{#if line.details.length}<span class="detail"
-											>{' · ' + line.details.join(' · ')}</span
-										>{/if}
-								</div>
-							{/each}
-							<div class="more"></div>
-						</div>
-					{/each}
-				</div>
+		<div class="week">
+			<div class="hours">
+				{#each hours as h (h)}<span style:left="{pct(h)}%">{formatTime(h)}</span>{/each}
 			</div>
-		{/each}
-	</div>
-
-	<section class="agenda">
-		{#each days as { d, placed } (d)}
-			<h2>{DAY_NAMES[d]}</h2>
-			{#if placed.length}
-				<table>
-					<thead>
-						<tr>
-							<th class="time">Time</th><th>Session</th><th>Providers</th><th>Students</th><th
-								>Notes</th
+			{#each days as { d, placed } (d)}
+				<div class="day">
+					<div class="dname">{DAY_NAMES[d].slice(0, 3)}</div>
+					<div class="track">
+						{#each hours as h (h)}<i style:left="{pct(h)}%"></i>{/each}
+						{#each placed as { s, lines, band, of } (s.id)}
+							{@const ps = providersOf(s)}
+							<div
+								class="block"
+								style:--c={ps[0]?.color ?? NO_PROVIDER_COLOR}
+								style:left="{pct(s.start)}%"
+								style:width="{pct(s.end) - pct(s.start)}%"
+								style:top="{(band / of) * 100}%"
+								style:height="{100 / of}%"
+								{@attach fit(lines)}
 							>
-						</tr>
-					</thead>
-					<tbody>
-						{#each placed as { s, lines } (s.id)}
-							<tr>
-								<td class="time">{formatRange(s.start, s.end)}</td>
-								<td>{s.title || '—'}</td>
-								<td
-									>{providersOf(s)
-										.map((p) => p.name)
-										.join(', ') || '—'}</td
-								>
-								<td>
-									{#each lines as line, i (i)}<div>
+								<div class="head">
+									{#each ps as p (p.id)}<PropertyIcon name={p.icon} size={9} />{/each}
+									{#if s.title || !lines.length}<strong>{s.title || 'Untitled Session'}</strong
+										>{/if}
+									<span class="when">{formatRange(s.start, s.end)}</span>
+								</div>
+								{#if ps.length && !(ps.length === 1 && ps[0].name === forProvider)}<div class="who">
+										{ps.map((p) => p.name).join(' + ')}
+									</div>{/if}
+								{#each lines as line, i (i)}
+									<div class="line">
+										{line.name}{#if line.details.length}<span class="detail"
+												>{' · ' + line.details.join(' · ')}</span
+											>{/if}
+									</div>
+								{/each}
+								<div class="more"></div>
+							</div>
+						{/each}
+					</div>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	{#each dayPages as { d, rows } (d)}
+		<section class="day-page">
+			<h2>{DAY_NAMES[d]} <span class="sub">· {@render title()}</span></h2>
+			{#each rows as row, i (i)}
+				{#if row.kind === 'normal'}
+					{@const n = row.block}
+					<div class="row normal" style:--c={n.block.color}>
+						<div class="time">{formatRange(row.start, row.end)}</div>
+						<div class="note">
+							<strong>{n.name}</strong>
+							<span class="for">{n.studentIds.map((id) => nameOf.get(id) ?? id).join(', ')}</span>
+						</div>
+					</div>
+				{:else}
+					<div class="row">
+						<div class="time">{formatRange(row.start, row.end)}</div>
+						<div class="cards">
+							{#each row.sessions as s (s.id)}
+								{@const ps = providersOf(s)}
+								{@const lines = linesOf(s)}
+								<div class="card" style:--c={ps[0]?.color ?? NO_PROVIDER_COLOR}>
+									<div class="card-head">
+										<strong>{s.title || 'Untitled Session'}</strong>
+										<span class="when">{formatRange(s.start, s.end)}</span>
+									</div>
+									{#if ps.length}
+										<div class="providers">
+											{#each ps as p (p.id)}
+												<span class="provider" style:--p={p.color}
+													><PropertyIcon name={p.icon} size={10} /> {p.name}</span
+												>
+											{/each}
+										</div>
+									{/if}
+									{#each lines as line, j (j)}
+										<div class="student">
 											{line.name}{#if line.details.length}<span class="detail"
 													>{' · ' + line.details.join(' · ')}</span
 												>{/if}
-										</div>{:else}—{/each}
-								</td>
-								<td class="notes">{s.notes}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			{:else}
-				<p class="none">No Sessions</p>
-			{/if}
-		{/each}
-	</section>
+										</div>
+									{:else}
+										<div class="detail">No Students</div>
+									{/each}
+									{#if s.notes.trim()}<div class="notes">{s.notes}</div>{/if}
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/if}
+			{/each}
+		</section>
+	{/each}
 </div>
 
 <style>
@@ -287,49 +326,97 @@
 		font-weight: 600;
 		color: #555;
 	}
-	.agenda {
+	/* Named pages: the week is landscape, each day portrait (see app.css). */
+	.week-page {
+		page: week;
+	}
+	.day-page {
+		page: day;
 		break-before: page;
 	}
-	.agenda h2 {
-		font-size: 14px;
-		margin: 14px 0 4px;
-		break-after: avoid;
+	.day-page h2 {
+		margin: 0 0 8px;
+		font-size: 18px;
 	}
-	.agenda h2:first-child {
-		margin-top: 0;
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-	th,
-	td {
-		text-align: left;
-		vertical-align: top;
-		padding: 4px 6px;
-		border-bottom: 1px solid #ddd;
-	}
-	th {
-		font-size: 10px;
+	.sub {
+		font-size: 13px;
+		font-weight: 400;
 		color: #555;
-		font-weight: 600;
 	}
-	tr {
+	.row {
+		display: flex;
+		gap: 10px;
+		padding: 6px 0;
+		border-top: 1px solid #ddd;
 		break-inside: avoid;
 	}
 	.time {
+		flex: none;
+		width: 84px;
+		font-weight: 600;
 		white-space: nowrap;
-		width: 90px;
 	}
-	td .detail {
-		color: #555;
+	.cards {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		gap: 6px;
+	}
+	.card {
+		flex: 1 1 0;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: 4px 6px;
+		border: 1px solid var(--c);
+		border-left-width: 3px;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--c) 10%, white);
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+	.card-head {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 6px;
+		align-items: baseline;
+	}
+	.providers {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 2px 0 3px;
+	}
+	.provider {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 0 5px;
+		border-radius: 3px;
+		font-size: 10px;
+		color: color-mix(in srgb, var(--p) 40%, #111);
+		background: color-mix(in srgb, var(--p) 18%, white);
 	}
 	.notes {
+		margin-top: 3px;
+		padding-top: 3px;
+		border-top: 1px solid color-mix(in srgb, var(--c) 30%, white);
 		white-space: pre-wrap;
-		width: 40%;
+		color: #333;
 	}
-	.none {
-		margin: 0;
-		color: #777;
+	.row.normal .note {
+		flex: 1;
+		min-width: 0;
+		padding: 3px 6px;
+		border: 1px dashed var(--c);
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--c) 6%, white);
+	}
+	.for {
+		margin-left: 6px;
+		color: #555;
+	}
+	.row.normal .time {
+		font-weight: 400;
+		color: #555;
 	}
 </style>
