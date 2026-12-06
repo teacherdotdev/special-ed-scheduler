@@ -260,7 +260,7 @@ describe('Required Minutes', () => {
 			meId: 'p'
 		} as unknown as AppData);
 		expect(data.providers[0]).toMatchObject({
-			minutesPeriod: null,
+			minutesPeriod: 'week',
 			requiredMinutes: {},
 			markedScheduled: []
 		});
@@ -269,5 +269,118 @@ describe('Required Minutes', () => {
 			requiredMinutes: { a: 60 },
 			markedScheduled: ['a']
 		});
+	});
+});
+
+describe('Caseloads (ADR 0010)', () => {
+	const students = [
+		{ id: 'a', name: 'Ava', values: {} },
+		{ id: 'b', name: 'Ben', values: {} },
+		{ id: 'c', name: 'Cy', values: {} }
+	];
+	const legacy = (providers: unknown[], sessions: unknown[] = []) =>
+		migrateData({
+			properties: [],
+			students: structuredClone(students),
+			schedules: [],
+			sessions,
+			providers,
+			meId: 'p'
+		} as unknown as AppData);
+
+	it('puts every Student on every Provider’s Caseload in a save from before Caseloads', () => {
+		const data = legacy([
+			{ id: 'p', name: 'Pat', color: '#0090ff', icon: 'user' },
+			{
+				id: 'q',
+				name: 'Quinn',
+				color: '#30a46c',
+				icon: 'ear',
+				minutesPeriod: 'month',
+				requiredMinutes: { a: 120 },
+				markedScheduled: ['b']
+			}
+		]);
+		expect(data.providers.map((p) => p.assigned)).toEqual([
+			['a', 'b', 'c'],
+			['a', 'b', 'c']
+		]);
+		expect(data.providers[1]).toMatchObject({
+			minutesPeriod: 'month',
+			requiredMinutes: { a: 120 },
+			markedScheduled: ['b']
+		});
+	});
+
+	it('turns a Provider without a Minutes column into one entering minutes per week', () => {
+		const data = legacy([
+			{
+				id: 'p',
+				name: 'Pat',
+				color: '#0090ff',
+				icon: 'user',
+				minutesPeriod: null,
+				requiredMinutes: {},
+				markedScheduled: ['a']
+			}
+		]);
+		expect(data.providers[0]).toMatchObject({ minutesPeriod: 'week', markedScheduled: ['a'] });
+	});
+
+	it('keeps a Caseload once there is one, dropping Students who are gone', () => {
+		const data = legacy([
+			{
+				id: 'p',
+				name: 'Pat',
+				color: '#0090ff',
+				icon: 'user',
+				minutesPeriod: 'week',
+				requiredMinutes: { a: 30 },
+				markedScheduled: [],
+				assigned: ['a', 'gone']
+			}
+		]);
+		expect(data.providers[0].assigned).toEqual(['a']);
+	});
+
+	it('keeps an empty Caseload empty, rather than treating it as a save from before Caseloads', () => {
+		const data = legacy([
+			{
+				id: 'p',
+				name: 'Pat',
+				color: '#0090ff',
+				icon: 'user',
+				minutesPeriod: 'week',
+				requiredMinutes: {},
+				markedScheduled: [],
+				assigned: []
+			}
+		]);
+		expect(data.providers[0].assigned).toEqual([]);
+	});
+
+	it('drops minutes and marks for Students who aren’t on the Caseload', () => {
+		const data = legacy([
+			{
+				id: 'p',
+				name: 'Pat',
+				color: '#0090ff',
+				icon: 'user',
+				minutesPeriod: 'week',
+				requiredMinutes: { a: 30, b: 60 },
+				markedScheduled: ['a', 'b'],
+				assigned: ['a']
+			}
+		]);
+		expect(data.providers[0]).toMatchObject({ requiredMinutes: { a: 30 }, markedScheduled: ['a'] });
+	});
+
+	it('starts with no saved table views, and keeps the ones there are', () => {
+		expect(legacy([]).views).toEqual({});
+		const data = migrateData({
+			...legacy([]),
+			views: { roster: { order: ['x'], hidden: ['y'] } }
+		});
+		expect(data.views).toEqual({ roster: { order: ['x'], hidden: ['y'] } });
 	});
 });

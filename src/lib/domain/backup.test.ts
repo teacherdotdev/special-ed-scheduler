@@ -36,14 +36,25 @@ const data: AppData = {
 			color: '#d34247',
 			icon: 'user',
 			minutesPeriod: 'month',
+			assigned: ['s1'],
 			requiredMinutes: { s1: 120 },
 			markedScheduled: ['s1']
 		}
 	],
-	meId: 'p'
+	meId: 'p',
+	views: { roster: { order: ['p1'], hidden: ['providers'] } }
 };
 
 describe('backup', () => {
+	it('puts every Student on every Caseload in a backup from before Caseloads', () => {
+		const old = JSON.parse(JSON.stringify(buildBackup(data)));
+		delete old.data.providers[0].assigned;
+		delete old.data.views;
+		const parsed = parseBackup(old);
+		expect(parsed.providers[0]).toMatchObject({ assigned: ['s1'], requiredMinutes: { s1: 120 } });
+		expect(parsed.views).toEqual({});
+	});
+
 	it('round-trips everything, Sessions and ids included', () => {
 		const file = JSON.parse(JSON.stringify(buildBackup(data)));
 		expect(isBackup(file)).toBe(true);

@@ -100,14 +100,13 @@ export interface Provider {
 	color: string;
 	/** Name of the icon shown with the Provider, from the curated set. */
 	icon: string;
-	/**
-	 * Whether the Caseload shows this Provider's Minutes column, and whether
-	 * their Required Minutes are entered per week or per month (ADR 0008).
-	 */
-	minutesPeriod: MinutesPeriod | null;
-	/** Each Student's Required Minutes with this Provider, as entered (in `minutesPeriod`), by Student id. */
+	/** Whether their Required Minutes are entered per week or per month (ADR 0008). */
+	minutesPeriod: MinutesPeriod;
+	/** Their Caseload: the Students Assigned to them, by id (ADR 0010). */
+	assigned: string[];
+	/** Each Assigned Student's Required Minutes, as entered (in `minutesPeriod`), by Student id. */
 	requiredMinutes: Record<string, number>;
-	/** The Students this Provider has Marked Scheduled, by id. */
+	/** The Assigned Students this Provider has Marked Scheduled, by id. */
 	markedScheduled: string[];
 }
 
@@ -132,4 +131,16 @@ export interface AppData {
 	providers: Provider[];
 	/** The Provider the person using the tool identifies as; unset until they give their name. */
 	meId: string | null;
+	/** Each table's hidden and ordered columns: `roster`, or a Provider's id for their Caseload. */
+	views: Record<string, TableView>;
+}
+
+/**
+ * Which columns a table hides, and the order it shows them in, by column key:
+ * a Property's id, or one of the table's own columns (e.g. `providers`,
+ * `required`). Name is always first and never hidden, so it isn't listed.
+ */
+export interface TableView {
+	order: string[];
+	hidden: string[];
 }

@@ -9,7 +9,12 @@ function ids(prefix: string) {
 	return () => `${prefix}${++n}`;
 }
 
-const noMinutes = { minutesPeriod: null, requiredMinutes: {}, markedScheduled: [] };
+const noMinutes = () => ({
+	minutesPeriod: 'week' as const,
+	assigned: [] as string[],
+	requiredMinutes: {},
+	markedScheduled: [] as string[]
+});
 
 function source(): AppData {
 	return {
@@ -76,7 +81,8 @@ function source(): AppData {
 		],
 		providers: [],
 		folders: [],
-		meId: null
+		meId: null,
+		views: {}
 	};
 }
 
@@ -98,7 +104,8 @@ function teammate(): AppData {
 		sessions: [],
 		providers: [],
 		folders: [],
-		meId: null
+		meId: null,
+		views: {}
 	};
 }
 
@@ -401,8 +408,8 @@ describe('Provider weeks', () => {
 	function withProviders(): AppData {
 		const data = source();
 		data.providers = [
-			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic', ...noMinutes },
-			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes }
+			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic', ...noMinutes() },
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes() }
 		];
 		data.sessions = [
 			{ ...data.sessions[0], id: 'x1', studentIds: ['s1'], providerIds: ['pa'] },
@@ -500,10 +507,11 @@ describe('Required Minutes', () => {
 				color: '#a00',
 				icon: 'mic',
 				minutesPeriod: 'month',
+				assigned: ['s1', 's2'],
 				requiredMinutes: { s1: 120, s2: 60 },
 				markedScheduled: ['s2']
 			},
-			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes }
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes() }
 		];
 		return data;
 	}
@@ -516,6 +524,7 @@ describe('Required Minutes', () => {
 				color: '#a00',
 				icon: 'mic',
 				period: 'month',
+				assigned: ['Iris', 'Lena'],
 				required: { Iris: 120, Lena: 60 },
 				marked: ['Lena']
 			}
@@ -556,10 +565,102 @@ describe('Required Minutes', () => {
 		const file = buildExport(withMinutes(), { includeCaseload: true, scheduleIds: [] });
 		const target = source();
 		target.providers = [
-			{ id: 'x', name: 'ana', color: '#00f', icon: 'user', ...noMinutes, minutesPeriod: 'week' }
+			{ id: 'x', name: 'ana', color: '#00f', icon: 'user', ...noMinutes(), minutesPeriod: 'week' }
 		];
 		applyImport(target, file, { includeCaseload: true, scheduleIds: [] }, ids('n'));
 		expect(target.providers).toHaveLength(1);
 		expect(target.providers[0].requiredMinutes).toEqual({ s1: 30, s2: 15 });
+	});
+});
+
+describe('Caseloads in files (ADR 0010)', () => {
+	const caseload = { includeCaseload: true, scheduleIds: [] };
+	function withCaseloads(): AppData {
+		const data = source();
+		data.providers = [
+			{ id: 'pa', name: 'Ana', color: '#a00', icon: 'mic', ...noMinutes(), assigned: ['s2'] },
+			{ id: 'pb', name: 'Ben', color: '#0a0', icon: 'ear', ...noMinutes() }
+		];
+		return data;
+	}
+
+	it('are version 2 files, and carry each Caseload by Student name', () => {
+		const file = buildExport(withCaseloads(), caseload);
+		expect(file.version).toBe(2);
+		expect(file.minutes).toEqual([
+			{
+				provider: 'Ana',
+				color: '#a00',
+				icon: 'mic',
+				period: 'week',
+				assigned: ['Lena'],
+				required: {},
+				marked: []
+			}
+		]);
+	});
+
+	it('Assign only the Students on the file’s Caseload', () => {
+		const file = roundTrip(buildExport(withCaseloads(), caseload));
+		const target = teammate();
+		applyImport(target, file, caseload, ids('n'));
+		const lena = target.students.find((s) => s.name === 'Lena')!;
+		expect(target.providers).toMatchObject([{ name: 'Ana', assigned: [lena.id] }]);
+	});
+
+	it('add to a Caseload already here rather than replacing it', () => {
+		const file = roundTrip(buildExport(withCaseloads(), caseload));
+		const target = withCaseloads();
+		target.providers[0].assigned = ['s1'];
+		applyImport(target, file, caseload, ids('n'));
+		expect(target.providers[0].assigned).toEqual(['s1', 's2']);
+	});
+
+	it('Assign every Student in a version 1 file to each Provider with minutes in it', () => {
+		const file = roundTrip({
+			app: 'service-scheduler',
+			version: 1,
+			properties: [],
+			students: [
+				{ name: 'Iris', values: {} },
+				{ name: 'Lena', values: {} }
+			],
+			minutes: [
+				{
+					provider: 'Ana',
+					color: '#a00',
+					icon: 'mic',
+					period: null,
+					required: {},
+					marked: ['Lena']
+				}
+			]
+		});
+		const target: AppData = { ...source(), students: [], providers: [] };
+		applyImport(target, file, caseload, ids('n'));
+		const [ana] = target.providers;
+		expect(ana.assigned).toHaveLength(2);
+		expect(ana.minutesPeriod).toBe('week');
+		expect(ana.markedScheduled).toEqual([target.students.find((s) => s.name === 'Lena')!.id]);
+	});
+
+	it('Assign a Provider’s Session Students when their week is imported', () => {
+		const data = withCaseloads();
+		data.sessions = [{ ...data.sessions[0], studentIds: ['s1', 's2'], providerIds: ['pa'] }];
+		const week = { includeCaseload: false, scheduleIds: [], providerIds: ['pa'] };
+		const file = roundTrip(buildExport(data, week));
+		const target = teammate();
+		applyImport(target, file, week, ids('n'));
+		const [ana] = target.providers;
+		expect(ana.assigned.map((id) => target.students.find((s) => s.id === id)!.name)).toEqual([
+			'IRIS',
+			'Lena'
+		]);
+	});
+
+	it('refuse a version newer than the app knows', () => {
+		expect(() =>
+			parseTransferFile(JSON.stringify({ app: 'service-scheduler', version: 3, properties: [] }))
+		).toThrow(TransferError);
 	});
 });

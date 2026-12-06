@@ -13,6 +13,7 @@ import type {
 	Session,
 	Span,
 	Student,
+	TableView,
 	Tier,
 	Window
 } from './types';
@@ -148,11 +149,14 @@ export function repairSpans(data: AppData, newId: () => string = () => crypto.ra
 	}));
 }
 
-const asPeriod = (p: unknown): MinutesPeriod | null => (p === 'week' || p === 'month' ? p : null);
+const asPeriod = (p: unknown): MinutesPeriod => (p === 'month' ? 'month' : 'week');
 
 /**
- * Providers came without Required Minutes or Marked Scheduled (ADR 0008).
- * Entries for Students no longer on the Caseload are dropped.
+ * Providers came without Required Minutes or Marked Scheduled (ADR 0008), and
+ * then without a Caseload (ADR 0010). A save from before Caseloads puts every
+ * Student on every Provider's Caseload, so nobody drops off anyone's list, and
+ * a Provider who had no Minutes column enters them per week. Entries for
+ * Students no longer on the Roster, or not on the Caseload, are dropped.
  */
 export function migrateProviders(
 	providers: Provider[],
@@ -160,17 +164,32 @@ export function migrateProviders(
 ): Provider[] {
 	const live = new Set(students.map((s) => s.id));
 	return providers.map((p) => {
+		const assigned = Array.isArray(p.assigned)
+			? [...new Set(p.assigned)].filter((id) => live.has(id))
+			: students.map((s) => s.id);
+		const onCaseload = new Set(assigned);
 		const required: Record<string, number> = {};
 		for (const [id, n] of Object.entries(p.requiredMinutes ?? {}))
-			if (live.has(id) && typeof n === 'number' && n > 0) required[id] = Math.round(n);
+			if (onCaseload.has(id) && typeof n === 'number' && n > 0) required[id] = Math.round(n);
 		return {
 			...p,
 			color: RETIRED_COLORS[p.color] ?? p.color,
 			minutesPeriod: asPeriod(p.minutesPeriod),
+			assigned,
 			requiredMinutes: required,
-			markedScheduled: [...new Set(p.markedScheduled ?? [])].filter((id) => live.has(id))
+			markedScheduled: [...new Set(p.markedScheduled ?? [])].filter((id) => onCaseload.has(id))
 		};
 	});
+}
+
+/** A saved table view, kept only if it's the right shape. */
+function migrateViews(views: unknown): Record<string, TableView> {
+	if (!views || typeof views !== 'object') return {};
+	const out: Record<string, TableView> = {};
+	for (const [key, v] of Object.entries(views as Record<string, Partial<TableView>>))
+		if (v && Array.isArray(v.order) && Array.isArray(v.hidden))
+			out[key] = { order: [...v.order], hidden: [...v.hidden] };
+	return out;
 }
 
 /** A Multi-select with no Options is unset, so it's stored without a value. */
@@ -188,7 +207,9 @@ export function migrateData(data: AppData): AppData {
 		schedules: migrateSchedules(data.schedules),
 		// Providers came later; a save without them has nobody named yet.
 		providers: migrateProviders(data.providers ?? [], data.students),
-		meId: data.meId ?? null
+		meId: data.meId ?? null,
+		// Table views came with Caseloads (ADR 0010).
+		views: migrateViews(data.views)
 	};
 	dropEmptyValues(next.students);
 	ensureOptions(next);
