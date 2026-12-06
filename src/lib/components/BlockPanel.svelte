@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { Trash2, X } from '@lucide/svelte';
+	import { Ban, CircleDashed, Trash2, TriangleAlert, X } from '@lucide/svelte';
 	import { KIND_NAMES } from '$lib/domain/freeTime';
 	import { PALETTE } from '$lib/domain/palette';
 	import { formatDays, formatRange } from '$lib/domain/time';
 	import type { Schedule, Tier, Window } from '$lib/domain/types';
+	import InfoTip from './InfoTip.svelte';
 	import SpanFields from './SpanFields.svelte';
 
 	/**
@@ -30,6 +31,12 @@
 	} = $props();
 
 	const KINDS: Tier[] = ['busy', 'nonPreferred', 'normal'];
+	/** Radio names must be unique on the page. */
+	const uid = $props.id();
+	/** Busy and Non-preferred match the icons on their Blocks; Normal's dashed circle echoes its dashed edge. */
+	const KIND_ICONS = { busy: Ban, nonPreferred: TriangleAlert, normal: CircleDashed };
+	const KIND_TIP =
+		'Busy: its Students can’t be seen then.\nNon-preferred: they could be, but would rather not, so a Session there is flagged.\nNormal: just for context, like Lunch. The time stays free and never makes a Conflict.';
 
 	const blocks = $derived(schedule.windows.filter((w) => ids.includes(w.id)));
 	const block = $derived(blocks.length === 1 ? blocks[0] : undefined);
@@ -66,7 +73,7 @@
 			class="title"
 			aria-label="Label"
 			bind:this={labelInput}
-			placeholder={schedule.name || 'Untitled schedule'}
+			placeholder="Label"
 			value={block.label}
 			onchange={(e) => onupdate([block.id], { label: e.currentTarget.value.trim() })}
 			onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -75,15 +82,23 @@
 	{/if}
 
 	<section>
-		<h3>Kind</h3>
-		<div class="seg" role="radiogroup" aria-label="Kind">
+		<h3 class="with-tip">
+			Kind
+			<InfoTip label="What each Kind means" text={KIND_TIP} align="start" />
+		</h3>
+		<div class="kinds" role="radiogroup" aria-label="Kind">
 			{#each KINDS as k (k)}
-				<button
-					role="radio"
-					aria-checked={tier === k}
-					class:active={tier === k}
-					onclick={() => onupdate(ids, { tier: k })}>{KIND_NAMES[k]}</button
-				>
+				{@const Icon = KIND_ICONS[k]}
+				<label class="kind" class:active={tier === k}>
+					<input
+						type="radio"
+						name="kind-{uid}"
+						checked={tier === k}
+						onchange={() => onupdate(ids, { tier: k })}
+					/>
+					<Icon size={14} />
+					{KIND_NAMES[k]}
+				</label>
 			{/each}
 		</div>
 	</section>
@@ -133,29 +148,35 @@
 		color: var(--muted);
 		margin: 0 0 8px;
 	}
-	.seg {
+	.kinds {
 		display: flex;
-		border: 1px solid var(--line);
+		flex-direction: column;
+		gap: 2px;
+	}
+	.kind {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 8px;
 		border-radius: 6px;
-		overflow: hidden;
+		font-size: 13px;
+		cursor: pointer;
 	}
-	.seg button {
-		flex: 1;
-		border: none;
-		border-radius: 0;
-		background: white;
-		padding: 6px 2px;
-		font-size: 12.5px;
-		white-space: nowrap;
-		color: var(--text);
+	.kind:hover {
+		background: var(--surface-2);
 	}
-	.seg button + button {
-		border-left: 1px solid var(--line);
-	}
-	.seg button.active {
+	.kind.active {
 		background: var(--accent-soft);
 		color: var(--accent-strong);
 		font-weight: 600;
+	}
+	.kind input {
+		margin: 0;
+	}
+	.with-tip {
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.swatches {
 		display: grid;

@@ -1,8 +1,16 @@
 <script lang="ts">
 	import { Info } from '@lucide/svelte';
 
-	/** An info icon that explains something on hover or keyboard focus. */
-	let { label, text }: { label: string; text: string } = $props();
+	/**
+	 * An info icon that explains something on hover or keyboard focus. The bubble
+	 * centers under the icon, or opens to its right with `align="start"` near a
+	 * left edge. Line breaks in `text` are kept.
+	 */
+	let {
+		label,
+		text,
+		align = 'center'
+	}: { label: string; text: string; align?: 'center' | 'start' } = $props();
 	const id = $props.id();
 </script>
 
@@ -10,7 +18,7 @@
 	<button type="button" class="icon" aria-label={label} aria-describedby={id}>
 		<Info size={14} />
 	</button>
-	<span class="bubble" role="tooltip" {id}>{text}</span>
+	<span class="bubble" class:start={align === 'start'} role="tooltip" {id}>{text}</span>
 </span>
 
 <style>
@@ -43,6 +51,7 @@
 		font-size: 12px;
 		font-weight: 400;
 		line-height: 1.4;
+		white-space: pre-line;
 		text-transform: none;
 		letter-spacing: normal;
 		box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
@@ -51,6 +60,10 @@
 		opacity: 0;
 		transition: opacity 0.12s;
 		pointer-events: none;
+	}
+	.bubble.start {
+		left: -6px;
+		transform: none;
 	}
 	.tip:hover .bubble,
 	.icon:focus-visible + .bubble {
