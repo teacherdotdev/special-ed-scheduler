@@ -14,6 +14,17 @@ pnpm check    # type-check
 pnpm build    # static SPA in build/
 ```
 
+## Deploying
+
+The app is a static SPA served by Cloudflare Workers as static assets, configured in [`wrangler.jsonc`](./wrangler.jsonc). There's no Worker code: Cloudflare serves `build/`, and any other address returns the app so client-side routes like `/planner` load directly.
+
+```sh
+pnpm preview:cf   # build, then serve it locally the way Cloudflare will
+pnpm deploy       # build, then deploy (wrangler asks you to log in the first time)
+```
+
+To deploy from git instead, connect the repository in the Cloudflare dashboard (Workers & Pages → Create → Import a repository). Use `pnpm build` as the build command and `npx wrangler deploy` as the deploy command.
+
 ## Layout
 
 - `src/lib/domain/`: framework-free model: Audiences, interval math, Free Time, Window/Session splitting, import/export (`transfer.ts`)

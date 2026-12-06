@@ -1,0 +1,11 @@
+// Cloudflare Workers deployment: the built app served as static assets, with no Worker code.
+// Build first (`pnpm build`), then `pnpm deploy`; `pnpm preview:cf` serves it locally the same way.
+{
+	"name": "special-ed-scheduler",
+	"compatibility_date": "2025-09-01",
+	"assets": {
+		"directory": "./build",
+		// Any address opens the app, which routes on the client (adapter-static's index.html fallback).
+		"not_found_handling": "single-page-application"
+	}
+}
