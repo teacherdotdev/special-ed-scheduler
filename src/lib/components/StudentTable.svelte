@@ -56,11 +56,10 @@
 	import { csvFileName, toCsv, valueText } from '$lib/domain/csv';
 	import { deleteOption } from '$lib/domain/options';
 	import { sortStudents, type CaseloadSort, type SortDir } from '$lib/domain/sort';
-	import { NAME_PROPERTY_ID, type Property, type PropertyType } from '$lib/domain/types';
+	import { NAME_PROPERTY_ID, type Property } from '$lib/domain/types';
 	import {
 		columnsInView,
 		dropSlot,
-		neighbourOf,
 		placementForSlot,
 		withHidden,
 		withMoved,
@@ -154,17 +153,6 @@
 	const move = (key: string, to: number) =>
 		store.setView(viewKey, withMoved(allKeys, view, key, to));
 
-	/** Moves a column past the shown column beside it, from its header menu. */
-	function moveBeside(key: string, side: 'left' | 'right') {
-		const next = neighbourOf(allKeys, view, key, side);
-		if (next) store.setView(viewKey, withPlacedBeside(allKeys, view, key, next, side));
-	}
-
-	const canMove = (key: string) => ({
-		left: neighbourOf(allKeys, view, key, 'left') !== null,
-		right: neighbourOf(allKeys, view, key, 'right') !== null
-	});
-
 	// Dragging a header to move its column, as in Notion. A plain click still
 	// opens the header's menu: a drag starts only once the pointer has moved.
 
@@ -246,22 +234,6 @@
 		headerDrag = null;
 		dropLine = null;
 		dropAt = null;
-	}
-
-	/** Adds a Property beside a column in this table, then opens its menu to name it. */
-	function insertBeside(beside: string, side: 'left' | 'right', type: PropertyType) {
-		const p = store.addProperty(type, {
-			viewKey,
-			view: (id) =>
-				withPlacedBeside(
-					[...data.properties.map((x) => x.id), id, ...extraColumns.map((c) => c.key)],
-					view,
-					id,
-					beside,
-					side
-				)
-		});
-		openHeader = p.id;
 	}
 
 	// CSV
@@ -468,8 +440,6 @@
 		content={nameContent}
 		sorted={sortedBy(NAME_PROPERTY_ID)}
 		onsort={(dir) => setSort(NAME_PROPERTY_ID, dir)}
-		insertSides={['right']}
-		oninsert={(side, type) => insertBeside(NAME_PROPERTY_ID, side, type)}
 	/>
 {/snippet}
 
@@ -485,10 +455,6 @@
 		sorted={sortedBy(p.id)}
 		onsort={(dir) => setSort(p.id, dir)}
 		onhide={() => hide(p.id, true)}
-		onmove={(side) => moveBeside(p.id, side)}
-		canMove={canMove(p.id)}
-		insertSides={['left', 'right']}
-		oninsert={(side, type) => insertBeside(p.id, side, type)}
 		onrename={(name) => store.renameProperty(p.id, name)}
 		onicon={(icon) => store.setPropertyIcon(p.id, icon)}
 		onshowinsessions={(shown) => store.setShowInSessions(p.id, shown)}
@@ -512,10 +478,6 @@
 		sorted={sortedBy(extra.key)}
 		onsort={extra.sortValue ? (dir) => setSort(extra.key, dir) : undefined}
 		onhide={() => hide(extra.key, true)}
-		onmove={(side) => moveBeside(extra.key, side)}
-		canMove={canMove(extra.key)}
-		insertSides={['left', 'right']}
-		oninsert={(side, type) => insertBeside(extra.key, side, type)}
 	>
 		{#snippet content()}
 			{#if extra.header}{@render extra.header()}{:else}<extra.icon size={13} />

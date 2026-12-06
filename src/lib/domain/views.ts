@@ -54,23 +54,7 @@ export function withMoved(
 	};
 }
 
-/** The shown column just left or right of one in a view, or null at the edge. Name doesn't count. */
-export function neighbourOf(
-	keys: string[],
-	view: TableView | undefined,
-	key: string,
-	side: 'left' | 'right'
-): string | null {
-	const shown = shownColumns(keys, view);
-	const i = shown.indexOf(key);
-	if (i < 0) return null;
-	return shown[side === 'left' ? i - 1 : i + 1] ?? null;
-}
-
-/**
- * The view with one column placed just left or right of another, as a header
- * menu's Move and Insert do. Right of Name (which isn't in the view) is first.
- */
+/** The view with one column placed just left or right of another, as dropping a dragged header does. */
 export function withPlacedBeside(
 	keys: string[],
 	view: TableView | undefined,
@@ -80,11 +64,10 @@ export function withPlacedBeside(
 ): TableView {
 	const columns = columnsInView(keys, view);
 	const from = columns.findIndex((c) => c.key === key);
-	if (from < 0) return { order: columns.map((c) => c.key), hidden: [...(view?.hidden ?? [])] };
+	if (from < 0 || !columns.some((c) => c.key === beside))
+		return { order: columns.map((c) => c.key), hidden: [...(view?.hidden ?? [])] };
 	const [moved] = columns.splice(from, 1);
-	const at = columns.findIndex((c) => c.key === beside);
-	const to = at < 0 ? 0 : side === 'left' ? at : at + 1;
-	columns.splice(to, 0, moved);
+	columns.splice(columns.findIndex((c) => c.key === beside) + (side === 'left' ? 0 : 1), 0, moved);
 	return {
 		order: columns.map((c) => c.key),
 		hidden: columns.filter((c) => c.hidden).map((c) => c.key)

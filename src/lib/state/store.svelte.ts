@@ -322,14 +322,7 @@ class Store {
 
 	// Properties
 
-	/**
-	 * Adds a Property. `place` also sets a table's view in the same change, so
-	 * one undo takes back both, e.g. when a header's Insert left adds it there.
-	 */
-	addProperty(
-		type: PropertyType,
-		place?: { viewKey: string; view: (propertyId: string) => TableView }
-	): Property {
+	addProperty(type: PropertyType): Property {
 		const names = {
 			select: 'Select',
 			multiSelect: 'Multi-select',
@@ -337,13 +330,7 @@ class Store {
 			freeText: 'Text'
 		};
 		const property = newProperty(newId(), names[type], type);
-		this.change((d) => {
-			d.properties.push(property);
-			if (place) {
-				const view = place.view(property.id);
-				d.views[place.viewKey] = { order: [...view.order], hidden: [...view.hidden] };
-			}
-		});
+		this.change((d) => void d.properties.push(property));
 		return property;
 	}
 

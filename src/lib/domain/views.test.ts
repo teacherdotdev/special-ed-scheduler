@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
 	columnsInView,
 	dropSlot,
-	neighbourOf,
 	placementForSlot,
 	shownColumns,
 	withHidden,
 	withMoved,
 	withPlacedBeside
 } from './views';
-import { NAME_PROPERTY_ID } from './types';
 
 const keys = ['grade', 'teacher', 'el', 'providers'];
 
@@ -46,44 +44,22 @@ describe('table views', () => {
 		]);
 	});
 
-	describe('from a column header', () => {
-		it('find the shown column to either side, skipping hidden ones', () => {
-			const view = { order: keys, hidden: ['teacher'] };
-			expect(neighbourOf(keys, view, 'el', 'left')).toBe('grade');
-			expect(neighbourOf(keys, view, 'grade', 'right')).toBe('el');
-			expect(neighbourOf(keys, view, 'grade', 'left')).toBeNull();
-			expect(neighbourOf(keys, view, 'providers', 'right')).toBeNull();
+	it('place a column just left or right of another, keeping hidden columns where they were', () => {
+		const view = { order: keys, hidden: ['teacher'] };
+		expect(withPlacedBeside(keys, view, 'el', 'grade', 'left')).toEqual({
+			order: ['el', 'grade', 'teacher', 'providers'],
+			hidden: ['teacher']
 		});
+		expect(shownColumns(keys, withPlacedBeside(keys, view, 'grade', 'el', 'right'))).toEqual([
+			'el',
+			'grade',
+			'providers'
+		]);
+	});
 
-		it('move a column past its shown neighbour, keeping hidden columns where they were', () => {
-			const view = { order: keys, hidden: ['teacher'] };
-			const left = withPlacedBeside(
-				keys,
-				view,
-				'el',
-				neighbourOf(keys, view, 'el', 'left')!,
-				'left'
-			);
-			expect(left).toEqual({ order: ['el', 'grade', 'teacher', 'providers'], hidden: ['teacher'] });
-			const right = withPlacedBeside(keys, view, 'grade', 'el', 'right');
-			expect(shownColumns(keys, right)).toEqual(['el', 'grade', 'providers']);
-		});
-
-		it('place a new Property beside the column it was inserted from', () => {
-			const withNew = [...keys.slice(0, 3), 'new', 'providers'];
-			const view = { order: ['providers', 'grade', 'teacher', 'el'], hidden: [] };
-			expect(
-				shownColumns(withNew, withPlacedBeside(withNew, view, 'new', 'providers', 'right'))
-			).toEqual(['providers', 'new', 'grade', 'teacher', 'el']);
-			expect(
-				shownColumns(withNew, withPlacedBeside(withNew, view, 'new', 'grade', 'left'))
-			).toEqual(['providers', 'new', 'grade', 'teacher', 'el']);
-		});
-
-		it('put a column first when it goes to the right of Name', () => {
-			const view = withPlacedBeside(keys, undefined, 'el', NAME_PROPERTY_ID, 'right');
-			expect(shownColumns(keys, view)).toEqual(['el', 'grade', 'teacher', 'providers']);
-		});
+	it('leave the view as it is when either column is unknown', () => {
+		expect(withPlacedBeside(keys, undefined, 'gone', 'grade', 'left').order).toEqual(keys);
+		expect(withPlacedBeside(keys, undefined, 'el', 'gone', 'left').order).toEqual(keys);
 	});
 
 	describe('dragging a header', () => {
