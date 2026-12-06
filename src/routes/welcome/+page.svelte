@@ -18,7 +18,7 @@
 	<WelcomeHeader>
 		<a href="#how-it-works">How it works</a>
 		<a href="/settings/about">About</a>
-		{#if returning}<a href="/caseload">Open the app</a>{/if}
+		{#if returning}<a href="/roster">Open the app</a>{/if}
 		<a class="cta small" href="/welcome/tour">Get started <ArrowRight size={15} /></a>
 	</WelcomeHeader>
 
@@ -56,7 +56,7 @@
 			<div class="local">
 				<h2 id="local-heading">We’re completely local.</h2>
 				<p>
-					Your Caseload, Schedules and Sessions are saved in your own browser and never uploaded
+					Your Roster, Schedules and Sessions are saved in your own browser and never uploaded
 					anywhere. There’s no account, no server and no tracking, and you can back everything up to
 					a file whenever you like.
 				</p>

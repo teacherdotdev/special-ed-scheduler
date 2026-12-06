@@ -60,7 +60,7 @@
 
 	<label class="row strong">
 		<input type="checkbox" bind:checked={includeCaseload} />
-		Caseload
+		Roster
 		<span class="muted">
 			{data.students.length} Students, {data.properties.length} Properties
 		</span>

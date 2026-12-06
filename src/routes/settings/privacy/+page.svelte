@@ -14,7 +14,7 @@
 <section class="card">
 	<h2>Where your data lives</h2>
 	<p>
-		Your Caseload, Schedules and Sessions are saved by your browser on this device, and they never
+		Your Roster, Schedules and Sessions are saved by your browser on this device, and they never
 		leave it. Exports, backups and printouts are made in your browser too.
 	</p>
 	<p>

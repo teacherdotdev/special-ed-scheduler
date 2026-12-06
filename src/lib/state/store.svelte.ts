@@ -8,7 +8,13 @@ import {
 	withOption
 } from '$lib/domain/options';
 import { moveItems, nextFolderColor, removeFolder } from '$lib/domain/folders';
-import { findProviderByName, newProvider } from '$lib/domain/providers';
+import {
+	assign,
+	assignSessionStudents,
+	findProviderByName,
+	newProvider,
+	unassign
+} from '$lib/domain/providers';
 import { applySpreadsheet, type Mapping, type Table } from '$lib/domain/spreadsheet';
 import { applyImport, type ExportChoice, type TransferFile } from '$lib/domain/transfer';
 import type {
@@ -22,6 +28,7 @@ import type {
 	Schedule,
 	Session,
 	Span,
+	TableView,
 	Window
 } from '$lib/domain/types';
 
@@ -47,9 +54,16 @@ function emptyData(): AppData {
 		folders: [],
 		sessions: [],
 		providers: [],
-		meId: null
+		meId: null,
+		views: {}
 	};
 }
+
+/** Whether a Session's Students or Providers differ, so its Students may need Assigning. */
+const peopleChanged = (a: Session | undefined, b: Session) =>
+	!a ||
+	a.studentIds.join() !== b.studentIds.join() ||
+	a.providerIds.join() !== b.providerIds.join();
 
 /** The saved data, and the names of any Protected Time Schedules migrating it dropped (ADR 0007). */
 function load(): { data: AppData; dropped: string[] } {
@@ -194,6 +208,7 @@ class Store {
 			d.sessions = backup.sessions;
 			d.providers = backup.providers;
 			d.meId = backup.meId;
+			d.views = backup.views;
 		});
 	}
 
@@ -253,34 +268,39 @@ class Store {
 			d.providers = d.providers.filter((p) => p.id !== id);
 			for (const s of d.sessions) s.providerIds = s.providerIds.filter((x) => x !== id);
 			if (d.meId === id) d.meId = null;
+			delete d.views[id];
 		});
 	}
 
-	// Required Minutes (ADR 0008)
+	// Caseloads (ADR 0010)
 
-	/** Shows a Minutes column for the Provider on the Caseload, entered per week to start with. */
-	addMinutesColumn(providerId: string) {
-		this.updateProvider(providerId, (p) => (p.minutesPeriod ??= 'week'));
+	/** Puts Students on a Provider's Caseload as one step. */
+	assignStudents(providerId: string, studentIds: string[]) {
+		this.updateProvider(providerId, (p) => assign(p, studentIds));
 	}
+
+	/**
+	 * Takes Students off a Provider's Caseload as one step, with their Required
+	 * Minutes and Marked Scheduled. Their Sessions stay.
+	 */
+	unassignStudents(providerId: string, studentIds: string[]) {
+		this.updateProvider(providerId, (p) => unassign(p, studentIds));
+	}
+
+	// Required Minutes (ADR 0008)
 
 	/** Minutes are kept as entered, so switching reads the same numbers in the other period. */
 	setMinutesPeriod(providerId: string, period: MinutesPeriod) {
 		this.updateProvider(providerId, (p) => (p.minutesPeriod = period));
 	}
 
-	/** Removing a Provider's Minutes column clears their Required Minutes and Marked Scheduled. */
-	removeMinutesColumn(providerId: string) {
-		this.updateProvider(providerId, (p) => {
-			p.minutesPeriod = null;
-			p.requiredMinutes = {};
-			p.markedScheduled = [];
-		});
-	}
-
+	/** Only Students on the Caseload have Required Minutes, so setting some Assigns them. */
 	setRequiredMinutes(providerId: string, studentId: string, minutes: number | undefined) {
 		this.updateProvider(providerId, (p) => {
-			if (minutes && minutes > 0) p.requiredMinutes[studentId] = Math.round(minutes);
-			else delete p.requiredMinutes[studentId];
+			if (minutes && minutes > 0) {
+				p.requiredMinutes[studentId] = Math.round(minutes);
+				assign(p, [studentId]);
+			} else delete p.requiredMinutes[studentId];
 		});
 	}
 
@@ -289,7 +309,15 @@ class Store {
 		this.updateProvider(providerId, (p) => {
 			const rest = p.markedScheduled.filter((id) => !studentIds.includes(id));
 			p.markedScheduled = marked ? [...rest, ...studentIds] : rest;
+			if (marked) assign(p, studentIds);
 		});
+	}
+
+	// Table views
+
+	/** Saves which columns a table hides and their order: `roster`, or a Provider's id. */
+	setView(key: string, view: TableView) {
+		this.change((d) => (d.views[key] = { order: [...view.order], hidden: [...view.hidden] }));
 	}
 
 	// Properties
@@ -343,10 +371,15 @@ class Store {
 		return this.data.students.some((s) => s.id !== exceptId && normalizeText(s.name) === key);
 	}
 
-	addStudent(name: string): string | null {
+	/** Adds a Student to the Roster, and to a Provider's Caseload when added from it. */
+	addStudent(name: string, assignTo?: string): string | null {
 		if (!name.trim() || this.isNameTaken(name)) return null;
 		const id = newId();
-		this.change((d) => void d.students.push({ id, name: name.trim(), values: {} }));
+		this.change((d) => {
+			d.students.push({ id, name: name.trim(), values: {} });
+			const p = assignTo ? d.providers.find((p) => p.id === assignTo) : undefined;
+			if (p) assign(p, [id]);
+		});
 		return id;
 	}
 
@@ -392,10 +425,7 @@ class Store {
 		this.change((d) => {
 			d.students = d.students.filter((s) => s.id !== id);
 			for (const s of d.sessions) s.studentIds = s.studentIds.filter((x) => x !== id);
-			for (const p of d.providers) {
-				delete p.requiredMinutes[id];
-				p.markedScheduled = p.markedScheduled.filter((x) => x !== id);
-			}
+			for (const p of d.providers) unassign(p, [id]);
 		});
 	}
 
@@ -460,21 +490,32 @@ class Store {
 
 	createSession(span: Omit<Span, 'id'>, studentIds: string[], providerIds: string[]): string {
 		const id = newId();
-		this.change((d) =>
-			d.sessions.push({ ...span, id, title: '', notes: '', studentIds, providerIds })
-		);
+		this.change((d) => {
+			const session = { ...span, id, title: '', notes: '', studentIds, providerIds };
+			d.sessions.push(session);
+			assignSessionStudents(d.providers, session);
+		});
 		return id;
 	}
 
+	/** Students booked in, or Providers added, are Assigned (ADR 0010). */
 	updateSession(id: string, fn: (s: Session) => void) {
 		this.change((d) => {
 			const s = d.sessions.find((s) => s.id === id);
-			if (s) fn(s);
+			if (!s) return;
+			const before = structuredClone(s);
+			fn(s);
+			if (peopleChanged(before, s)) assignSessionStudents(d.providers, s);
 		});
 	}
 
 	setSessions(sessions: Session[]) {
-		this.change((d) => (d.sessions = sessions));
+		this.change((d) => {
+			const old = new Map(d.sessions.map((s) => [s.id, s]));
+			d.sessions = sessions;
+			for (const s of sessions)
+				if (peopleChanged(old.get(s.id), s)) assignSessionStudents(d.providers, s);
+		});
 	}
 
 	/** Move or resize several Sessions as one step. */

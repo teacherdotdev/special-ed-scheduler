@@ -33,7 +33,7 @@
 	let { children } = $props();
 
 	const links = [
-		{ href: '/caseload', label: 'Caseload', icon: Users },
+		{ href: '/roster', label: 'Roster', icon: Users },
 		{ href: '/providers', label: 'Providers', icon: Contact },
 		{ href: '/schedules', label: 'Schedules', icon: CalendarRange },
 		{ href: '/planner', label: 'Planner', icon: LayoutGrid }
@@ -55,6 +55,11 @@
 		if (path.startsWith('/schedules/folder/')) {
 			const id = decodeURIComponent(path.slice('/schedules/folder/'.length));
 			return folderCrumbs(id);
+		}
+		if (path.startsWith('/providers/')) {
+			const id = decodeURIComponent(path.slice('/providers/'.length));
+			const name = store.data.providers.find((p) => p.id === id)?.name ?? 'Provider';
+			return [{ label: 'Providers', href: '/providers' }, { label: name }];
 		}
 		if (path.startsWith('/schedules/')) {
 			const id = decodeURIComponent(path.slice('/schedules/'.length));
@@ -122,7 +127,7 @@
 			if (!e.currentTarget.contains(e.relatedTarget as Node | null)) collapseNow();
 		}}
 	>
-		<a class="item brand" href="/caseload" onclick={collapseNow}>
+		<a class="item brand" href="/roster" onclick={collapseNow}>
 			<span class="glyph"><img src="/favicon.svg" alt="" width="28" height="28" /></span>
 			<span class="label">Special Ed Scheduler</span>
 		</a>

@@ -27,7 +27,8 @@ function data(): AppData {
 		sessions: [],
 		providers: [],
 		folders: [],
-		meId: null
+		meId: null,
+		views: {}
 	};
 }
 
@@ -263,7 +264,8 @@ describe('Minutes columns', () => {
 				name: 'Elliot',
 				color: '',
 				icon: '',
-				minutesPeriod: null,
+				minutesPeriod: 'week',
+				assigned: [],
 				requiredMinutes: {},
 				markedScheduled: []
 			},
@@ -273,6 +275,7 @@ describe('Minutes columns', () => {
 				color: '',
 				icon: '',
 				minutesPeriod: 'month',
+				assigned: [],
 				requiredMinutes: {},
 				markedScheduled: []
 			}
@@ -293,7 +296,7 @@ describe('Minutes columns', () => {
 		]);
 	});
 
-	it('sets new Students’ Required Minutes as entered, adding a Minutes column if needed', () => {
+	it('sets new Students’ Required Minutes as entered, Assigning them to that Provider', () => {
 		const d = withProviders();
 		applySpreadsheet(
 			d,
@@ -306,6 +309,9 @@ describe('Minutes columns', () => {
 		expect(me.minutesPeriod).toBe('week');
 		expect(me.requiredMinutes).toEqual({ [idOf('Ava Lopez')]: 60 });
 		expect(ana.requiredMinutes).toEqual({ [idOf('Ava Lopez')]: 120 });
+		expect(me.assigned).toEqual([idOf('Ava Lopez')]);
+		expect(ana.assigned).toEqual([idOf('Ava Lopez')]);
+		expect(d.students.find((s) => s.name === 'Ben Ortiz')).toBeDefined();
 	});
 
 	it('won’t match two columns to one Provider’s minutes', () => {

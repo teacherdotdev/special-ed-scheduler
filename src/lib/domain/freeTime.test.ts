@@ -85,7 +85,8 @@ const data = (schedules: Schedule[], sessions: Session[] = []): AppData => ({
 	sessions,
 	providers: [],
 	folders: [],
-	meId: null
+	meId: null,
+	views: {}
 });
 
 const np: { tier: Tier } = { tier: 'nonPreferred' };

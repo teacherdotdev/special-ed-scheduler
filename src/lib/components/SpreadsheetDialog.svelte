@@ -240,11 +240,9 @@
 
 				{#if d.kind === 'minutes'}
 					<p class="note">
-						Read as minutes per {periodOf(d)}, as {providerOf(d)?.name} enters them{providerOf(d)
-							?.minutesPeriod
-							? ''
-							: '. This adds their Minutes column to the Caseload'}. You can switch between per week
-						and per month on the Caseload.
+						Read as minutes per {periodOf(d)}, as {providerOf(d)?.name} enters them. Students given
+						minutes go on {providerOf(d)?.name}’s Caseload. You can switch between per week and per
+						month on their page.
 					</p>
 				{/if}
 
@@ -404,7 +402,7 @@
 	<div class="footer">
 		<p class="totals">
 			<strong>{plural(plan.students.length, 'new Student')}</strong>
-			{#if plan.skipped.existing}· {plan.skipped.existing} already on your Caseload (skipped){/if}
+			{#if plan.skipped.existing}· {plan.skipped.existing} already on your Roster (skipped){/if}
 			{#if plan.skipped.duplicate}· {plan.skipped.duplicate} repeated in the file (skipped){/if}
 			{#if plan.skipped.blankName}· {plan.skipped.blankName} without a Name (skipped){/if}
 		</p>

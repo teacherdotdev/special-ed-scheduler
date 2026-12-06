@@ -10,7 +10,7 @@ import {
 } from './spreadsheetFile';
 
 /**
- * The one import flow, started from the Caseload, Schedules or Settings page
+ * The one import flow, started from the Roster, Schedules or Settings page
  * or by dropping a file anywhere. A transfer file is reviewed and merged in;
  * a backup replaces everything once confirmed; a Spreadsheet has its columns
  * matched before its Students are added. The layout shows the dialogs.

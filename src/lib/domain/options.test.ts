@@ -39,7 +39,8 @@ function data(): AppData {
 		sessions: [],
 		providers: [],
 		folders: [],
-		meId: null
+		meId: null,
+		views: {}
 	};
 }
 

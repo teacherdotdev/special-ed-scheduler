@@ -51,19 +51,19 @@
 	{#if hasCaseload}
 		<label class="row strong">
 			<input type="checkbox" bind:checked={includeCaseload} />
-			Caseload
+			Roster
 			<span class="muted">
 				{plan.students.length} Students · {newStudents} new{#if plan.students.length > newStudents},
-					{plan.students.length - newStudents} already on your Caseload (their values will be updated){/if}
+					{plan.students.length - newStudents} already on your Roster (their values will be updated){/if}
 			</span>
 		</label>
 	{/if}
 
 	{#if includeCaseload && plan.minutes.length}
 		<p class="muted note minutes">
-			With Required Minutes for {plan.minutes
+			With the Caseloads and Required Minutes of {plan.minutes
 				.map((m) => `${m.provider}${m.exists ? '' : ' (new Provider)'}`)
-				.join(', ')}. Students are matched by Name.
+				.join(', ')}. Students are matched by Name and added to any Caseload already here.
 		</p>
 	{/if}
 
@@ -112,7 +112,7 @@
 			{/each}
 		</div>
 		<p class="muted note">
-			Students in these Sessions who aren’t on your Caseload yet will be added. You can undo the
+			Students in these Sessions who aren’t on your Roster yet will be added. You can undo the
 			import.
 		</p>
 	{/if}

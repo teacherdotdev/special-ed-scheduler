@@ -14,7 +14,7 @@
 
 	/**
 	 * The picture beside each welcome step, drawn with the app's own look so it
-	 * matches what the Provider sees next: the Caseload, its Properties, a few
+	 * matches what the Provider sees next: the Roster, its Properties, a few
 	 * Schedules, and those Schedules combined in the Planner.
 	 */
 	let { step }: { step: 'caseload' | 'properties' | 'schedules' | 'combine' } = $props();

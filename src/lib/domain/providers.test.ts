@@ -57,7 +57,8 @@ describe('resolvePlanningFor', () => {
 				name: 'E',
 				color: '',
 				icon: '',
-				minutesPeriod: null,
+				minutesPeriod: 'week' as const,
+				assigned: [],
 				requiredMinutes: {},
 				markedScheduled: []
 			}

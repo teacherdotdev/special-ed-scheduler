@@ -1,3 +1,4 @@
+import { assign } from './providers';
 import { normalizeText } from './audience';
 import { parseMinutes } from './minutes';
 import { findOption, hasOptions, inOptionOrder, newProperty, withOption } from './options';
@@ -172,7 +173,9 @@ export interface Mapping {
 	nameOrder: 'firstLast' | 'lastFirst';
 }
 
-const simplify = (header: string) => normalizeText(header).replace(/[\s_.-]+/g, ' ');
+/** A header to match on: no case, spacing or punctuation, and no unit in brackets after it. */
+const simplify = (header: string) =>
+	normalizeText(header.replace(/\s*\([^)]*\)\s*$/, '')).replace(/[\s_.-]+/g, ' ');
 const NAME = ['name', 'student', 'student name', 'full name', 'student full name'];
 const FIRST = ['first', 'first name', 'firstname', 'given name', 'student first name'];
 const LAST = ['last', 'last name', 'lastname', 'surname', 'family name', 'student last name'];
@@ -445,16 +448,18 @@ export function applySpreadsheet(
 		return { id: newId(), name, values };
 	});
 
-	// Required Minutes, as entered in each Provider's period; a column gives them one.
+	// Required Minutes, as entered in each Provider's period. Only Students on a
+	// Caseload have them, so a Student given some is Assigned (ADR 0010).
 	mapping.columns.forEach((c, i) => {
 		const d = c.destination;
 		if (d.kind !== 'minutes') return;
 		const provider = data.providers.find((p) => p.id === d.providerId);
 		if (!provider) return;
-		provider.minutesPeriod ??= 'week';
 		plan.students.forEach(({ row }, k) => {
 			const n = parseMinutes(table.rows[row][i]);
-			if (typeof n === 'number') provider.requiredMinutes[added[k].id] = n;
+			if (typeof n !== 'number') return;
+			provider.requiredMinutes[added[k].id] = n;
+			assign(provider, [added[k].id]);
 		});
 	});
 

@@ -18,6 +18,7 @@ const provider = (over: Partial<Provider> = {}): Provider => ({
 	color: '#000',
 	icon: 'user',
 	minutesPeriod: 'week',
+	assigned: [],
 	requiredMinutes: {},
 	markedScheduled: [],
 	...over

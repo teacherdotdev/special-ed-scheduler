@@ -38,6 +38,7 @@ function sample(): AppData {
 		sessions: [],
 		providers: [],
 		meId: null,
+		views: {},
 		folders: [
 			folder('specials', null, 'Specials'),
 			folder('grade4', 'specials', '4th grade'),

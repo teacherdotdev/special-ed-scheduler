@@ -54,7 +54,7 @@
 	<h2>Back up your account</h2>
 	<p class="muted">
 		Everything you make stays in this browser and nowhere else. Export a backup to keep a copy on
-		your computer or to move to another browser. It holds everything: your Caseload, Properties,
+		your computer or to move to another browser. It holds everything: your Roster, Properties,
 		Schedules, Providers and Sessions.
 	</p>
 	<div class="actions">

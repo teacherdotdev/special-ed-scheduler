@@ -47,9 +47,12 @@ export const plannerUi = new Persisted('service-scheduler:v1:ui:planner', {
 	view: null as View | null
 }).value;
 
-/** The column the Caseload is sorted by, if any. It only changes the view, never the data. */
-export const caseloadUi = new Persisted('service-scheduler:v1:ui:caseload', {
-	sort: null as CaseloadSort | null
+/**
+ * The column each table of Students is sorted by, if any: `roster`, or a
+ * Provider's id for their Caseload. It only changes the view, never the data.
+ */
+export const tableUi = new Persisted('service-scheduler:v1:ui:caseload', {
+	sorts: {} as Record<string, CaseloadSort | null>
 }).value;
 
 export const editorUi = new Persisted('service-scheduler:v1:ui:editor', {

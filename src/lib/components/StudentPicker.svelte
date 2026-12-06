@@ -256,7 +256,7 @@
 		{:else}
 			<li class="none muted">
 				{students.length === 0
-					? 'Add Students on the Caseload page first.'
+					? 'Add Students on the Roster page first.'
 					: matching.length === 0
 						? 'No Students match.'
 						: tab === 'unscheduled'
