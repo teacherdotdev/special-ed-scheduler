@@ -1,6 +1,6 @@
 # Plan: Blocks, a Block panel and Normal Blocks
 
-What's drawn on a Schedule becomes a **Block** (it was a Window). A Block gets a floating panel like a Session's, replacing the right-click menu, and a third Kind, **Normal**, for time shown for context only, such as Lunch.
+What's drawn on a Schedule becomes a **Block** (it was a Window). A Block gets a floating panel like a Session's for its fields, and a third Kind, **Normal**, for time shown for context only, such as Lunch.
 
 ## Decisions
 
@@ -10,7 +10,7 @@ What's drawn on a Schedule becomes a **Block** (it was a Window). A Block gets a
    - **Normal:** for context only. Its time stays Free Time, and it never makes a Conflict.
 2. **Rename only where people see it.** Every visible "Window" becomes "Block". Stored keys (`windows`, `tier`) stay, so nothing migrates. A Normal Block is stored as `tier: 'normal'`.
 3. **Normal changes nothing about scheduling.** It doesn't touch Free Time, Common Free Time, Conflicts, blockers or the Planner's shading counts.
-4. **Block panel.** It replaces the editor's right-click menu, and right-click opens it too. It holds:
+4. **Block panel.** It replaces editing in the right-click menu. Right-click keeps the menu, now with only the day actions a Session has (detach a day, split all days, delete a day), since they have no other home; decided after the build. It holds:
    - the Label as the title field, with the Schedule's name as placeholder
    - From/To days and Start/End times
    - Kind and color
